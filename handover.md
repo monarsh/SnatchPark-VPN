@@ -34,7 +34,7 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   Put no model names in code, commits or docs.
 - **Secrets:** never commit keys, passwords or a real `server.yaml`.
 
-## Current version: 0.2.0
+## Current version: 0.2.1
 
 Phase 1 is done: server, web UI, peer core, Linux peer, packages, Docker
 image, CI and release workflows. v0.2.0 adds:
@@ -46,6 +46,8 @@ image, CI and release workflows. v0.2.0 adds:
   (run from a local machine with `user@server`); `scripts/remote.sh` runs
   on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
 - **Release workflow** creates the tag from `VERSION`.
+- v0.2.1 fixes the release job (download only `linux-*` artifacts).
+  v0.2.0 built, but its release step failed, so it has no GitHub release.
 - v0.1.0 has no tag and no GitHub release (the tag push failed). Run the
   release workflow by hand only if v0.1.0 files are needed.
 

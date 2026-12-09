@@ -13,6 +13,15 @@ tests, commit and push to `main`. The `VERSION` change on `main` starts
 `.github/workflows/release.yml`. It creates tag `vX.Y.Z`, builds the files and
 publishes the GitHub release with this section as its notes.
 
+## v0.2.1 — 2026-12-09
+
+Fix: the release job failed to download the build files.
+
+### Release workflow
+- The release job downloads only the `linux-*` build files. Before, it also
+  tried to download the Docker build record, and the download failed.
+- v0.2.0 has no GitHub release because of this fault. Use v0.2.1.
+
 ## v0.2.0 — 2026-12-09
 
 Relay is the last option; server deploy scripts; tags made by the release workflow.
