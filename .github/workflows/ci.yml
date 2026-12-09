@@ -3,7 +3,7 @@ name: CI
 # The repository is public: jobs run on GitHub-hosted runners.
 on:
   push:
-    branches: [main]
+    branches: [main, "claude/**"]
   pull_request:
   workflow_call:
 
