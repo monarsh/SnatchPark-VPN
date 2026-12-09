@@ -13,6 +13,42 @@ tests, commit and push to `main`. The `VERSION` change on `main` starts
 `.github/workflows/release.yml`. It creates tag `vX.Y.Z`, builds the files and
 publishes the GitHub release with this section as its notes.
 
+## v0.8.0 — 2026-12-09
+
+New: the Flutter GUI app on Linux (package `spvpn-gui`). The Linux daemon
+now has the same local API as the Windows service.
+
+### Linux GUI
+- `spvpn-gui_VERSION_amd64.deb`: the app in `/opt/snatchpark-vpn`, the
+  command `spvpn-gui`, a menu entry "SnatchPark VPN" and the icon. It needs
+  the package `spvpn` of the same version.
+- `SnatchPark-VPN-GUI-VERSION-x86_64.AppImage`: the same app. The `spvpn`
+  daemon must run on the machine.
+- The app talks to the daemon on `/run/spvpn/spvpn.sock`. It shows the
+  status and peers, signs in, connects and disconnects.
+
+### Linux daemon and CLI
+- The daemon serves the local API (`core/localapi`) on its unix socket.
+- Everyone can read the status and the logs. Only root and members of the
+  new group `snatchpark` can sign in, connect, disconnect or log out.
+- The `.deb` creates the group and adds the user who ran `sudo apt install`.
+  Other users: `sudo usermod -aG snatchpark USER`, then log out and in.
+- The daemon now waits for an enrollment: `sudo spvpn login ...` with a
+  running daemon enrolls through the daemon, and the tunnel starts.
+- New commands: `spvpn up`, `spvpn down`, `spvpn logs`. `down` keeps the
+  tunnel down after a restart, until `spvpn up`.
+- Changed: `up` and `down` were aliases of `login` and `logout`. Now `down`
+  only stops the tunnel. Use `spvpn logout` to forget the enrollment.
+  (`spvpn up --server URL --authkey KEY` still enrolls.)
+- `spvpn status --json` prints the same JSON as before. OpenWrt and LuCI
+  work as before.
+
+### Tests
+- `test/linux/run.sh`: socket rights for root, a group member and another
+  user (13 checks).
+- `test/linux/gui-smoke.sh`: the app starts under Xvfb with a real daemon.
+- Dart tests for the unix socket mode of the app.
+
 ## v0.7.0 — 2026-12-09
 
 New platforms: iOS and iPadOS 15+, macOS 12+. Unsigned builds: the owner

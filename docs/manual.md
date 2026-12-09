@@ -84,15 +84,34 @@ and the auth key. Get the files from the GitHub release page.
 
 ### Linux (Debian, Ubuntu, Mint)
 
+Desktop with the app (GUI):
+
+```bash
+sudo apt install ./spvpn_VERSION_amd64.deb ./spvpn-gui_VERSION_amd64.deb
+sudo systemctl enable --now spvpn
+```
+
+1. Log out and log in again. The package added your user to the group
+   `snatchpark`. Members of this group can connect without `sudo`.
+2. Open **SnatchPark VPN** from the menu (or run `spvpn-gui`).
+3. Enter the server URL and the auth key, then click **Sign in**.
+4. The tunnel starts. **Disconnect** stops it until you click **Connect**.
+
+Another user: `sudo usermod -aG snatchpark USER`, then that user logs out
+and in. Other users can see the status, but they cannot change the VPN.
+
+Server or desktop without the app (CLI):
+
 ```bash
 sudo apt install ./spvpn_VERSION_amd64.deb
-sudo spvpn login --server https://vpn.example.com --authkey spk_...
 sudo systemctl enable --now spvpn
+sudo spvpn login --server https://vpn.example.com --authkey spk_...
 spvpn status
 ```
 
-Add `--hostname NAME` to `login` to choose the peer name. Other Linux
-systems: use the AppImage or the `.tar.gz`.
+Add `--hostname NAME` to `login` to choose the peer name. `spvpn down`
+stops the tunnel, `spvpn up` starts it, `spvpn logout` forgets the
+enrollment. Other Linux systems: use the AppImages or the `.tar.gz`.
 
 ### Android (phone, tablet, car head unit; Android 7 or later)
 
@@ -279,6 +298,8 @@ gets its own mapped range, and they stay apart unless a rule connects them.
 | Path is none | Server UDP 3478 and 49160–49360 are open; `turn_public_ip` is the public IP |
 | Windows: "service is not running" | Start "SnatchPark VPN" in Services (`services.msc`), or reinstall the MSI |
 | Windows: no ping from other peers | Allow ICMPv4 in Windows Defender Firewall (the VPN adapter is a Public network) |
+| Linux: "permission denied ... group snatchpark" | `sudo usermod -aG snatchpark $USER`, then log out and in |
+| Linux app: "service is not running" | `sudo systemctl enable --now spvpn` |
 | iOS/macOS: Connect fails at once | The app is not signed with the Network Extension capability, or the App Group differs between app and extension |
 | Android: Connect does nothing | Allow the VPN request. Turn off "Always-on VPN" for other VPN apps |
 | Remove a device | **Peers** → delete. On the device: `spvpn logout`, or **Settings** → **Sign out** in the app. Windows: also uninstall in **Settings** → **Apps** |

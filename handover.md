@@ -34,7 +34,7 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   Put no model names in code, commits or docs.
 - **Secrets:** never commit keys, passwords or a real `server.yaml`.
 
-## Current version: 0.7.0
+## Current version: 0.8.0
 
 Phase 1 is done: server, web UI, peer core, Linux peer, packages, Docker
 image, CI and release workflows. v0.2.0 adds:
@@ -46,6 +46,7 @@ image, CI and release workflows. v0.2.0 adds:
   (run from a local machine with `user@server`); `scripts/remote.sh` runs
   on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
 - **Release workflow** creates the tag from `VERSION`.
+- v0.8.0: Linux GUI and the Linux daemon on `core/localapi`. See "Linux GUI" below.
 - v0.7.0: iOS and macOS. See "iOS and macOS" below.
 - v0.6.0: Windows. See "Windows" below.
 - `docs/manual.md`: user manual (server to peer connection). Update it when
@@ -187,6 +188,33 @@ image, CI and release workflows. v0.2.0 adds:
   still stop the app under memory pressure; add a notification if needed.
 - No EventChannel: the app polls `status` each second.
 
+### Linux GUI (v0.8.0)
+
+- **Daemon:** `clients/linux/cmd/spvpn/main.go` runs `localapi.Service`
+  (`DefaultUp: true`, `Watch` every 5 s starts the tunnel when the state
+  file appears). The API is on the unix socket `/run/spvpn/spvpn.sock`
+  (OpenWrt: `/var/run/spvpn.sock`), mode 0666. The socket is removed on exit
+  (the OpenWrt rpcd logout waits for that).
+- **Rights:** `authorize()` reads SO_PEERCRED. GET is open. Other methods
+  need uid 0, or the group `snatchpark` (primary or extra group). Do not use
+  the group `spvpn`: the server package uses it for the server account.
+- **CLI:** `login` with a running daemon and no `--state` calls POST /login;
+  with `--state` (OpenWrt rpcd, e2e) it writes the state file, then calls
+  POST /up. `status --json` prints `engine.Status` and fails when the tunnel
+  is down (LuCI and the tests use it). `up`/`down`/`logs`/`logout` use the
+  socket; `logout` falls back to deleting the state file.
+- **App:** `LocalApiTunnel.unix()` in `apps/spvpn/lib/tunnel/local_api_tunnel.dart`
+  (HttpClient `connectionFactory` to a unix socket, no token). Env
+  `SPVPN_SOCKET` changes the path (smoke test).
+- **Template:** `apps/spvpn/linux/` came from `flutter create --platforms=linux`
+  (in CI). Changes: `BINARY_NAME spvpn-gui`, title "SnatchPark VPN",
+  1100x760, background `#1E1E1D`, icon `data/snatchpark-vpn.png`.
+- **Packages:** `packaging/linux-gui/` (`build.sh`, `nfpm.yaml`, AppRun,
+  .desktop). CI job `linux-gui` builds, runs both Linux tests and uploads
+  `pkg-linux-gui` (.deb and AppImage, amd64 only).
+- Open: no arm64 GUI build (Flutter Linux host is x64 on the runner); no
+  tray icon; the AppImage uses the GTK 3 of the host.
+
 ### iOS and macOS (v0.7.0)
 
 | Path | Content |
@@ -254,6 +282,7 @@ The remote part (`remote.sh`) is not tested on a real server yet.
 make test
 sudo apt-get install -y iproute2 nftables iputils-ping   # once
 make e2e
+sudo BIN=$PWD/bin ./test/linux/run.sh   # daemon socket rights (makes 2 test users)
 ```
 
 UI: start a server with a fresh DB, then
@@ -285,7 +314,7 @@ app is a GUI app, also on Linux. OpenWrt stays Go + LuCI (no Flutter).
 | v0.5.0 | Done: Flutter GUI app + `core/mobile` + Android (`VpnService`, `.aar`, minSdk 24, phone/tablet/car layouts, per-ABI and universal APK) |
 | v0.6.0 | Done: `core/localapi` + Windows service (wintun) + Flutter Windows app + MSI. Tray icon not done |
 | v0.7.0 | Done: iOS + macOS (Flutter app, packet tunnel extension, Go xcframework), unsigned builds, utun test |
-| v0.8.0 | Flutter Linux GUI (required): package `spvpn-gui` (.deb, AppImage) on top of the `spvpn` daemon |
+| v0.8.0 | Done: Flutter Linux GUI, package `spvpn-gui` (.deb, AppImage), Linux daemon on `core/localapi` with group `snatchpark` |
 | v1.0.0 | Hardening, admin TOTP, key expiry, docs |
 
 ### Flutter design

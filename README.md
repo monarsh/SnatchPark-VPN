@@ -20,10 +20,9 @@ peers to a working peer connection.
 | Windows peer | `clients/windows/`, `core/localapi/`, `apps/spvpn/windows/` | Service `spvpn.exe` (wintun) + Flutter app, MSI installer. Windows 10 and 11, x64 |
 | iOS and macOS peer | `apps/spvpn/ios/`, `apps/spvpn/macos/`, `apps/spvpn/apple/` | Flutter app + packet tunnel extension + Go core (`.xcframework`). iOS 15+, macOS 12+. Unsigned builds |
 | OpenWrt peer | `clients/openwrt/` | `snatchpark` package (procd service, firewall zone) and `luci-app-snatchpark` (LuCI pages) |
-| Linux peer | `clients/linux/` | `spvpn` CLI and daemon: .deb (Debian, Ubuntu, Mint), AppImage, tar.gz |
+| Linux peer | `clients/linux/`, `apps/spvpn/linux/` | `spvpn` CLI and daemon (.deb, AppImage, tar.gz) + Flutter app `spvpn-gui` (.deb, AppImage). Debian, Ubuntu, Mint |
 
-Planned peer app (see `handover.md`): the same Flutter GUI app for Linux. The tunnel runs in the Go core with a thin native
-part per OS.
+Every peer runs the tunnel in the Go core, with a thin native part per OS.
 
 ### Android
 
@@ -48,6 +47,13 @@ signed. Sign it with your Apple Developer team: see "Sign the Apple apps" in
 2. Open **SnatchPark VPN** from the Start menu. Enter the server URL and an
    auth key, then **Sign in**. The tunnel starts.
 3. CLI (any terminal): `"C:\Program Files\SnatchPark VPN\spvpn.exe" status`.
+
+### Linux desktop
+
+1. Install both packages: `sudo apt install ./spvpn_VERSION_amd64.deb ./spvpn-gui_VERSION_amd64.deb`.
+2. Start the daemon: `sudo systemctl enable --now spvpn`.
+3. Log out and in once (the package adds you to the group `snatchpark`).
+4. Open **SnatchPark VPN** from the menu. Enter the server URL and an auth key.
 
 ## How it works
 
@@ -126,7 +132,7 @@ Docker: `docker compose -f deploy/docker-compose.yml up -d` (image
 Peer (Linux):
 
 ```bash
-sudo apt install ./spvpn_0.4.3_amd64.deb
+sudo apt install ./spvpn_0.8.0_amd64.deb
 sudo spvpn login --server https://SERVER --authkey spk_...
 sudo systemctl enable --now spvpn
 spvpn status
@@ -163,6 +169,8 @@ make test           # go vet + unit tests
 make e2e            # namespaces: NAT traversal, relay, System A/B isolation (root)
 sudo BIN=$PWD/bin ./test/mobile/run.sh   # Go mobile core in a namespace (root)
 sudo BIN=$PWD/bin ./test/localapi/run.sh # local API service (Windows logic) in a namespace (root)
+sudo BIN=$PWD/bin ./test/linux/run.sh    # Linux daemon socket rights (root)
+cd apps/spvpn && flutter build linux     # Linux GUI (GTK 3 dev files, ninja)
 pwsh packaging/windows/build.ps1         # on Windows: MSI and zip (Go, Flutter, .NET)
 make apple-core                          # on macOS: Go core .xcframework (gomobile, Xcode)
 BIN=$PWD/bin ./test/apple/run.sh         # on macOS: core on a real utun (sudo)
