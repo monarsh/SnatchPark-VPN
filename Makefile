@@ -3,7 +3,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 GO      := CGO_ENABLED=0 go
 DIST    := dist
 
-.PHONY: build test e2e ui-smoke dist openwrt clean
+.PHONY: build test e2e ui-smoke dist openwrt android-core clean
 
 build:
 	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/spvpn-server ./server/cmd/spvpn-server
@@ -39,3 +39,11 @@ openwrt:
 
 clean:
 	rm -rf bin build $(DIST)
+
+# Go core for Android (needs gomobile, the Android SDK and NDK).
+android-core:
+	mkdir -p apps/spvpn/android/app/libs
+	gomobile bind -target=android/arm,android/arm64,android/amd64 -androidapi 24 \
+		-javapkg com.snatchpark.core -trimpath \
+		-ldflags "-s -w -X github.com/monarsh/snatchpark-vpn/core/mobile.version=$(VERSION)" \
+		-o apps/spvpn/android/app/libs/spvpncore.aar ./core/mobile

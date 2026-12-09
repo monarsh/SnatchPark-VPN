@@ -53,7 +53,34 @@ def main():
     fg.alpha_composite(clean.resize((side, side), Image.LANCZOS),
                        ((SIZE - side) // 2, (SIZE - side) // 2))
     fg.save(OUT / "icon-foreground.png", optimize=True)
+    android_icons(clean, fg)
     print("brand files in", OUT)
+
+
+def android_icons(square, fg):
+    """Writes the Android launcher icons (legacy and adaptive) into res/."""
+    res = ROOT / "apps/spvpn/android/app/src/main/res"
+    if not res.is_dir():
+        return
+    dens = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
+    for name, f in dens.items():
+        d = res / f"mipmap-{name}"
+        d.mkdir(exist_ok=True)
+        square.resize((int(48 * f),) * 2, Image.LANCZOS).convert("RGB").save(
+            d / "ic_launcher.png", optimize=True)
+        fg.resize((int(108 * f),) * 2, Image.LANCZOS).save(
+            d / "ic_launcher_foreground.png", optimize=True)
+    d = res / "mipmap-anydpi-v26"
+    d.mkdir(exist_ok=True)
+    (d / "ic_launcher.xml").write_text(
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+        '    <background android:drawable="@color/ic_launcher_background"/>\n'
+        '    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n'
+        '</adaptive-icon>\n')
+    (res / "values" / "colors.xml").write_text(
+        '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
+        '    <color name="ic_launcher_background">#FFD203</color>\n</resources>\n')
 
 
 if __name__ == "__main__":

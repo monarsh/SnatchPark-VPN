@@ -45,6 +45,55 @@ jobs:
       - run: flutter analyze
       - run: flutter test
 
+  android:
+    name: Android APK (gomobile and Flutter)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Go core (.aar)
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          gomobile init
+          make android-core
+          unzip -l apps/spvpn/android/app/libs/spvpncore.aar | grep -E "jni/|classes.jar"
+      - name: APKs (per ABI and universal)
+        working-directory: apps/spvpn
+        run: |
+          V=$(cat ../../VERSION)
+          IFS=. read -r MA MI PA <<< "$V"
+          CODE=$((MA * 10000 + MI * 100 + PA))
+          flutter pub get
+          flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64,android-x64 \
+            --build-name "$V" --build-number "$CODE"
+          flutter build apk --release --target-platform android-arm,android-arm64,android-x64 \
+            --build-name "$V" --build-number "$CODE"
+          mkdir -p ../../dist
+          O=build/app/outputs/flutter-apk
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            cp "$O/app-$abi-release.apk" "../../dist/spvpn-android-$V-$abi.apk"
+          done
+          cp "$O/app-release.apk" "../../dist/spvpn-android-$V-universal.apk"
+          ls -l ../../dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-android
+          path: dist/*.apk
+          if-no-files-found: error
+
   openwrt:
     name: OpenWrt ${{ matrix.release }} package
     runs-on: ubuntu-latest
