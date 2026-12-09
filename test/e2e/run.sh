@@ -150,7 +150,8 @@ API operator-check >/dev/null && ok "operator cannot read users" || bad "operato
 
 addr() { python3 -c "import ipaddress,sys;n=ipaddress.ip_network(sys.argv[1]);print(n.network_address+int(ipaddress.ip_address('10.1.1.1'))-int(ipaddress.ip_address('10.0.0.0')))" "$1"; }
 HA=$(addr "$MA"); HB=$(addr "$MB")
-fetch() { x "$1" python3 -c "import urllib.request,sys;print(urllib.request.urlopen('http://$2:8000/id.txt',timeout=3).read().decode().strip())" 2>/dev/null || echo "-"; }
+# fetch retries: the first packets can wait for the hole punch (relay is the last option).
+fetch() { local i; for i in 1 2 3 4 5; do x "$1" python3 -c "import urllib.request,sys;print(urllib.request.urlopen('http://$2:8000/id.txt',timeout=3).read().decode().strip())" 2>/dev/null && return; done; echo "-"; }
 ovl() { x "$1" "$BIN/spvpn" status --json --socket "$W/$1/sock" | python3 -c "import json,sys;print(json.load(sys.stdin)['overlay_ip'])"; }
 
 # Wait for the network to settle.

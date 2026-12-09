@@ -27,7 +27,11 @@ import (
 
 // Timing.
 const (
-	directTrust  = 12 * time.Second // a direct path is used this long after its last pong
+	directTrust = 12 * time.Second // a direct path is used this long after its last pong
+	// The TURN relay is the last option. A peer without a direct path first
+	// tries the direct addresses (pings and WireGuard packets) this long; only
+	// then does traffic go through the relay.
+	directGrace  = 6 * time.Second
 	pingInterval = 4 * time.Second
 	stunInterval = 23 * time.Second
 	// A coordinated punch (call-me-maybe) is tried this often while there is no
@@ -82,6 +86,7 @@ type peer struct {
 	pings       map[[12]byte]pingInfo
 	learned     map[netip.AddrPort]time.Time
 	misses      map[netip.AddrPort]int
+	searchFrom  time.Time // start of the current search for a direct path
 	lastPing    time.Time
 	lastCMM     time.Time
 	lastSend    time.Time
@@ -295,8 +300,12 @@ func (c *Conn) SetPeers(list []PeerConfig) {
 		keep[pc.ID] = true
 		p := c.peers[pc.ID]
 		if p == nil {
-			p = &peer{ep: &Endpoint{c: c, id: pc.ID}, pings: map[[12]byte]pingInfo{}, learned: map[netip.AddrPort]time.Time{}, misses: map[netip.AddrPort]int{}}
+			p = &peer{ep: &Endpoint{c: c, id: pc.ID}, pings: map[[12]byte]pingInfo{}, learned: map[netip.AddrPort]time.Time{}, misses: map[netip.AddrPort]int{}, searchFrom: time.Now()}
 			c.peers[pc.ID] = p
+		} else if !sameAddrs(p.cfg.Endpoints, pc.Endpoints) && !p.directOK(time.Now()) {
+			// New addresses: try them directly before the relay again.
+			p.searchFrom = time.Now()
+			clear(p.misses)
 		}
 		if p.cfg.DiscoKey != pc.DiscoKey {
 			delete(c.byDisco, p.cfg.DiscoKey)
@@ -338,6 +347,39 @@ func (c *Conn) SetPeers(list []PeerConfig) {
 // Punch pings a peer at once (the peer asked through the control server).
 func (c *Conn) Punch(peerID int64) { c.pingPeer(peerID, true) }
 
+func sameAddrs(a, b []netip.AddrPort) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// directOK reports whether the peer has a working direct path.
+func (p *peer) directOK(now time.Time) bool {
+	return p.best.IsValid() && now.Sub(p.bestAt) < directTrust
+}
+
+// relayAllowed reports whether the direct search has run long enough without
+// success, so the relay may carry traffic. A peer without any direct address
+// goes to the relay at once.
+func (p *peer) relayAllowed(now time.Time) bool {
+	if len(p.cfg.Endpoints) == 0 && len(p.learned) == 0 {
+		return true
+	}
+	from := p.searchFrom
+	if p.best.IsValid() {
+		if lost := p.bestAt.Add(directTrust); lost.After(from) {
+			from = lost // the direct path was lost: search again first
+		}
+	}
+	return now.Sub(from) >= directGrace
+}
+
 func (c *Conn) sendToPeer(id int64, b []byte) {
 	now := time.Now()
 	c.mu.Lock()
@@ -348,7 +390,7 @@ func (c *Conn) sendToPeer(id int64, b []byte) {
 	}
 	p.lastSend = now
 	pc := c.pc
-	if p.best.IsValid() && now.Sub(p.bestAt) < directTrust {
+	if p.directOK(now) {
 		dst := p.best
 		c.mu.Unlock()
 		if pc != nil {
@@ -362,7 +404,11 @@ func (c *Conn) sendToPeer(id int64, b []byte) {
 	}
 	relay := c.relay
 	relayDst := p.cfg.RelayAddr
+	useRelay := relay != nil && relayDst.IsValid() && p.relayAllowed(now)
 	cands := append([]netip.AddrPort(nil), p.cfg.Endpoints...)
+	for a := range p.learned {
+		cands = append(cands, a)
+	}
 	c.mu.Unlock()
 
 	if needCMM && c.opt.CallMeMaybe != nil {
@@ -375,10 +421,11 @@ func (c *Conn) sendToPeer(id int64, b []byte) {
 	} else {
 		go c.pingPeer(id, false)
 	}
-	if relay != nil && relayDst.IsValid() {
+	if useRelay {
 		relay.write(b, relayDst)
 		return
 	}
+	// Direct first: send to every known address of the peer.
 	if pc != nil {
 		for _, a := range cands {
 			_, _ = pc.WriteToUDPAddrPort(b, a)
@@ -713,9 +760,9 @@ func (c *Conn) Paths() []proto.PathStat {
 	for id, p := range c.peers {
 		ps := proto.PathStat{PeerID: id, Path: "none"}
 		switch {
-		case p.best.IsValid() && now.Sub(p.bestAt) < directTrust:
+		case p.directOK(now):
 			ps.Path, ps.Addr, ps.LatencyMS = "direct", p.best.String(), int(p.bestLatency.Milliseconds())
-		case c.relay != nil && now.Sub(p.relayOK) < directTrust:
+		case c.relay != nil && now.Sub(p.relayOK) < directTrust && p.relayAllowed(now):
 			ps.Path, ps.Addr, ps.LatencyMS = "relay", p.cfg.RelayAddr.String(), int(p.relayRTT.Milliseconds())
 		}
 		out = append(out, ps)

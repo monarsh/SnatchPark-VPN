@@ -1,21 +1,50 @@
 name: Release
 
-# Push a tag vX.Y.Z (equal to VERSION) to build and publish a release.
+# A change to VERSION on main (or a tag vX.Y.Z, or a manual run) builds and
+# publishes release vX.Y.Z. The release job creates the tag when it is missing.
 on:
   push:
+    branches: [main]
+    paths: [VERSION]
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
   packages: write
 
 jobs:
+  meta:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      exists: ${{ steps.v.outputs.exists }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="v$(cat VERSION)"
+          if [ "${GITHUB_REF_TYPE}" = tag ] && [ "${GITHUB_REF_NAME}" != "$tag" ]; then
+            echo "tag ${GITHUB_REF_NAME} does not match VERSION ($tag)"; exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "release $tag exists: nothing to do"; echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
   checks:
+    needs: meta
+    if: needs.meta.outputs.exists == 'false'
     uses: ./.github/workflows/ci.yml
 
   linux:
     name: Linux ${{ matrix.arch }}
-    needs: checks
+    needs: [meta, checks]
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -25,8 +54,6 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Tag matches VERSION
-        run: test "v$(cat VERSION)" = "${GITHUB_REF_NAME}"
       - name: Tools
         run: |
           go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.43.0
@@ -48,7 +75,7 @@ jobs:
 
   docker:
     name: Docker image
-    needs: checks
+    needs: [meta, checks]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -68,14 +95,14 @@ jobs:
           file: deploy/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
-          build-args: VERSION=${{ github.ref_name }}
+          build-args: VERSION=${{ needs.meta.outputs.tag }}
           tags: |
-            ${{ steps.img.outputs.name }}:${{ github.ref_name }}
+            ${{ steps.img.outputs.name }}:${{ needs.meta.outputs.tag }}
             ${{ steps.img.outputs.name }}:latest
 
   release:
     name: GitHub release
-    needs: [linux, docker]
+    needs: [meta, linux, docker]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -84,11 +111,14 @@ jobs:
           path: out
           merge-multiple: true
       - name: Notes from releases.md
+        env:
+          TAG: ${{ needs.meta.outputs.tag }}
         run: |
-          awk -v tag="## ${GITHUB_REF_NAME} " 'index($0, tag) == 1 {on=1; next} /^## v/ {on=0} on' releases.md > notes.md
+          awk -v tag="## ${TAG} " 'index($0, tag) == 1 {on=1; next} /^## v/ {on=0} on' releases.md > notes.md
           test -s notes.md
           (cd out && sha256sum * > SHA256SUMS)
       - name: Publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "$GITHUB_REF_NAME" out/* --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+          TAG: ${{ needs.meta.outputs.tag }}
+        run: gh release create "$TAG" out/* --title "$TAG" --notes-file notes.md --target "$GITHUB_SHA"

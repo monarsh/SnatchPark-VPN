@@ -24,7 +24,8 @@ tablet, car head unit on Android 7, universal APK), macOS, iOS.
    the STUN address) and its TURN relay address. It gets a netmap: the peers it
    may talk to, routes, inbound filter rules and (for site routers) NAT mappings.
 3. Peers ping each other's endpoints with signed disco packets. The first pong
-   gives a direct path. Without a direct path, traffic goes relay to relay.
+   gives a direct path. The TURN relay is the last option: traffic goes relay
+   to relay only after 6 seconds with no direct path.
 4. Every peer drops inbound packets that no rule allows (deny by default).
    Replies to connections the peer opened are allowed.
 
@@ -39,10 +40,18 @@ has a "Find address" button that gives the mapped address of a LAN host.
 
 ## Quick start
 
-Server (Debian/Ubuntu):
+Server, deployed from your machine over SSH (needs Go, ssh and sudo on the server):
 
 ```bash
-sudo apt install ./spvpn-server_0.1.0_amd64.deb
+./scripts/deploy.sh user@server            # install or upgrade
+./scripts/reset.sh user@server             # delete all data (backup first)
+./scripts/uninstall.sh user@server --purge # remove everything (backup first)
+```
+
+Server, from the package (Debian/Ubuntu):
+
+```bash
+sudo apt install ./spvpn-server_0.2.0_amd64.deb
 sudo nano /etc/spvpn/server.yaml        # set turn_public_ip
 sudo systemctl enable --now spvpn-server
 ```
@@ -57,7 +66,7 @@ Docker: `docker compose -f deploy/docker-compose.yml up -d` (image
 Peer (Linux):
 
 ```bash
-sudo apt install ./spvpn_0.1.0_amd64.deb
+sudo apt install ./spvpn_0.2.0_amd64.deb
 sudo spvpn login --server https://SERVER --authkey spk_...
 sudo systemctl enable --now spvpn
 spvpn status

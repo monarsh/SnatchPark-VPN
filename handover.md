@@ -20,8 +20,9 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   4. Run the tests (`make test`, `make e2e` as root, UI smoke test).
   5. Commit, push to `main` (`git push origin HEAD:main`), also push the
      session branch if the session names one.
-  6. Push tag `vX.Y.Z` (`git tag vX.Y.Z && git push origin vX.Y.Z`).
-     The tag starts `.github/workflows/release.yml`.
+  6. The `VERSION` change on `main` starts `.github/workflows/release.yml`.
+     It creates tag `vX.Y.Z` and the GitHub release. A session cannot push
+     tags (the git proxy refuses them), so do not push tags by hand.
 - **CI runners:** the repository is public, so workflows use GitHub-hosted
   runners (`ubuntu-latest`; later `windows-latest`, `macos-latest`). Use a
   self-hosted runner only if the repository becomes private.
@@ -33,10 +34,20 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   Put no model names in code, commits or docs.
 - **Secrets:** never commit keys, passwords or a real `server.yaml`.
 
-## Current version: 0.1.0
+## Current version: 0.2.0
 
-Phase 1 of the plan is done: server, web UI, peer core, Linux peer, packages,
-Docker image, CI and release workflows.
+Phase 1 is done: server, web UI, peer core, Linux peer, packages, Docker
+image, CI and release workflows. v0.2.0 adds:
+
+- **Relay last:** `core/magicsock/magicsock.go` (`directGrace` 6 s,
+  `relayAllowed`, `searchFrom`). Traffic uses the TURN relay only after
+  6 s with no direct path. Test: `core/magicsock/path_test.go`.
+- **Deploy scripts:** `scripts/deploy.sh`, `reset.sh`, `uninstall.sh`
+  (run from a local machine with `user@server`); `scripts/remote.sh` runs
+  on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
+- **Release workflow** creates the tag from `VERSION`.
+- v0.1.0 has no tag and no GitHub release (the tag push failed). Run the
+  release workflow by hand only if v0.1.0 files are needed.
 
 ### Layout
 
@@ -59,6 +70,7 @@ Docker image, CI and release workflows.
 | `clients/linux` | `spvpn` CLI/daemon, Linux router (`ip`, `nft`) |
 | `packaging/` | nfpm (.deb), systemd units, AppImage |
 | `deploy/` | `config.example.yaml`, Dockerfile, docker-compose |
+| `scripts/` | `deploy.sh`, `reset.sh`, `uninstall.sh` (local → server over SSH) |
 | `test/e2e/run.sh` | Namespace test (17 checks) |
 | `test/ui/smoke.mjs` | Playwright web UI test |
 
@@ -76,6 +88,19 @@ Docker image, CI and release workflows.
   coming online; polls wake at once.
 - wireguard-go roaming is off (`DisableSomeRoamingForBrokenMobileSemantics`);
   the endpoint is always `peer-<id>` and magicsock chooses the path.
+
+### Server deploy
+
+```bash
+./scripts/deploy.sh user@server [--public-ip IP] [--host NAME]
+./scripts/reset.sh user@server            # type RESET; -y skips the question
+./scripts/uninstall.sh user@server --purge   # type UNINSTALL
+```
+
+Files on the server: `/usr/local/bin/spvpn-server`,
+`/etc/systemd/system/spvpn-server.service`, `/etc/spvpn/server.yaml`,
+`/var/lib/spvpn-server/` (database), backups in `/var/backups/spvpn-*`.
+The scripts were checked with `bash -n` only; this container has no sshd.
 
 ### How to test
 
@@ -105,10 +130,10 @@ UI: start a server with a fresh DB, then
 
 | Version | Content |
 |---|---|
-| v0.2.0 | OpenWrt: `.ipk` for x86_64, aarch64, arm_cortex-a7, mipsel_24kc + `luci-app-snatchpark` (enroll, status, site router) |
-| v0.3.0 | Windows: service + tray, wintun, MSI (WiX) on `windows-latest` |
-| v0.4.0 | Android: Kotlin app, `VpnService`, core via gomobile `.aar`, minSdk 24 (Android 7 car head units), phone/tablet/car layouts, per-ABI and universal APK |
-| v0.5.0 | macOS + iOS: Swift app, NetworkExtension packet tunnel, gomobile xcframework, unsigned builds on `macos-latest` |
+| v0.3.0 | OpenWrt: `.ipk` for x86_64, aarch64, arm_cortex-a7, mipsel_24kc + `luci-app-snatchpark` (enroll, status, site router) |
+| v0.4.0 | Windows: service + tray, wintun, MSI (WiX) on `windows-latest` |
+| v0.5.0 | Android: Kotlin app, `VpnService`, core via gomobile `.aar`, minSdk 24 (Android 7 car head units), phone/tablet/car layouts, per-ABI and universal APK |
+| v0.6.0 | macOS + iOS: Swift app, NetworkExtension packet tunnel, gomobile xcframework, unsigned builds on `macos-latest` |
 | v1.0.0 | Hardening, admin TOTP, key expiry, docs |
 
 For mobile and desktop clients, add a `core/mobile` package with a gomobile

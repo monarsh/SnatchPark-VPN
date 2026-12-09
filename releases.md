@@ -9,9 +9,43 @@ Versions follow [semantic versioning](https://semver.org): `MAJOR.MINOR.PATCH`.
 - **PATCH:** a fix or a docs change with no new feature.
 
 Each release: bump `VERSION`, add a section here, update `handover.md`, run the
-tests, commit and push to `main`, then push tag `vX.Y.Z`. The tag starts
-`.github/workflows/release.yml`, which builds the files and publishes the
-GitHub release with this section as its notes.
+tests, commit and push to `main`. The `VERSION` change on `main` starts
+`.github/workflows/release.yml`. It creates tag `vX.Y.Z`, builds the files and
+publishes the GitHub release with this section as its notes.
+
+## v0.2.0 — 2026-12-09
+
+Relay is the last option; server deploy scripts; tags made by the release workflow.
+
+### Peer core
+- The TURN relay is now the last option. A peer first tries a direct
+  (peer-to-peer) path for 6 seconds: it pings all endpoints and asks the
+  server for a coordinated punch. Only then does traffic use the relay.
+- When a direct path is lost, the peer searches for a new direct path for
+  6 seconds before it uses the relay. New endpoints start a new search.
+- Peers with no endpoints (relay only) use the relay at once.
+- The status shows `relay` only when the relay carries traffic.
+
+### Server deploy scripts (`scripts/`)
+- `./scripts/deploy.sh user@server [--public-ip IP] [--host NAME]`: builds the
+  server for the server's CPU, copies it over SSH, installs the systemd unit,
+  writes `/etc/spvpn/server.yaml` on the first install, opens ufw ports and
+  checks `/api/health`. An upgrade keeps the config and backs up the database.
+- `./scripts/reset.sh user@server [-y]`: backs up and deletes the database.
+  The server starts empty with `admin`/`admin`.
+- `./scripts/uninstall.sh user@server [--purge] [-y]`: removes the service and
+  binary. `--purge` also removes the config, data, ufw rules and user
+  (after a backup in `/var/backups`).
+- `SSH_OPTS` adds ssh options, for example `SSH_OPTS="-p 2222"`.
+
+### Release workflow
+- A `VERSION` change on `main` starts the release. The workflow creates the
+  tag `vX.Y.Z` and the GitHub release. A tag push or a manual run also works.
+  An existing release is not built again.
+
+### Tests
+- Unit test: the relay is not used while the direct search runs.
+- e2e: web fetches retry while the hole punch runs (the relay waits 6 s).
 
 ## v0.1.0 — 2026-12-09
 
