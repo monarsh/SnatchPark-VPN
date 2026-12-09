@@ -1,6 +1,6 @@
 // Widgets that copy the web UI parts (server/web/css/style.css):
 // .card, .stat, .chip, .conn, .brand, .page-head and .toast.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme/sp_colors.dart';
 

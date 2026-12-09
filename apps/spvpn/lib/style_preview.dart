@@ -1,7 +1,7 @@
 // Style preview: every web UI part in the app theme, on one screen.
 // Wide screens (tablet, car, desktop) get the sidebar like the web UI.
 // Phones get a bottom navigation bar.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'theme/sp_colors.dart';
 import 'widgets/sp_widgets.dart';

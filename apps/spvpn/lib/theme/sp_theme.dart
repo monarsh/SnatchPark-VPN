@@ -1,6 +1,6 @@
 // Material theme that matches the web UI: dark background, yellow accent,
 // cards with a thin border, 7 px controls, 10 px cards, 12 px dialogs.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'sp_colors.dart';
 
