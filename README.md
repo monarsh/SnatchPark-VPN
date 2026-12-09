@@ -13,12 +13,12 @@ peers, sites and local subnets.
 | Web UI | `server/web/` | Plain HTML/CSS/JS modules (same theme as Mainboard OTA), built into the server binary |
 | Peer core | `core/` | WireGuard (wireguard-go), NAT traversal (`magicsock`, `disco`), packet filter, site NAT |
 | Flutter app | `apps/spvpn/` | Peer app screens (theme, logo and widgets of the web UI); tunnel screens from v0.4.0 |
+| OpenWrt peer | `clients/openwrt/` | `snatchpark` package (procd service, firewall zone) and `luci-app-snatchpark` (LuCI pages) |
 | Linux peer | `clients/linux/` | `spvpn` CLI and daemon: .deb (Debian, Ubuntu, Mint), AppImage, tar.gz |
 
-Planned peer apps (see `handover.md`): one Flutter app for Android (phone,
-tablet, car head unit on Android 7, universal APK), iOS, macOS, Windows and a
-Linux GUI. The tunnel runs in the Go core with a thin native part per OS.
-OpenWrt gets a Go package with a LuCI page.
+Planned peer apps (see `handover.md`): one Flutter GUI app for Android (phone,
+tablet, car head unit on Android 7, universal APK), iOS, macOS, Windows and
+Linux. The tunnel runs in the Go core with a thin native part per OS.
 
 ## How it works
 
@@ -54,7 +54,7 @@ Server, deployed from your machine over SSH (needs Go, ssh and sudo on the serve
 Server, from the package (Debian/Ubuntu):
 
 ```bash
-sudo apt install ./spvpn-server_0.2.4_amd64.deb
+sudo apt install ./spvpn-server_0.3.0_amd64.deb
 sudo nano /etc/spvpn/server.yaml        # set turn_public_ip
 sudo systemctl enable --now spvpn-server
 ```
@@ -69,11 +69,30 @@ Docker: `docker compose -f deploy/docker-compose.yml up -d` (image
 Peer (Linux):
 
 ```bash
-sudo apt install ./spvpn_0.2.4_amd64.deb
+sudo apt install ./spvpn_0.3.0_amd64.deb
 sudo spvpn login --server https://SERVER --authkey spk_...
 sudo systemctl enable --now spvpn
 spvpn status
 ```
+
+Peer (OpenWrt 24.10, opkg): copy the files for your router's architecture
+(see `opkg print-architecture`) to `/tmp`, then:
+
+```bash
+opkg update
+opkg install /tmp/snatchpark_*.ipk /tmp/luci-app-snatchpark_*_all.ipk
+```
+
+OpenWrt 25.12 (apk; the files are not signed):
+
+```bash
+apk update
+apk add --allow-untrusted /tmp/snatchpark-*.apk /tmp/luci-app-snatchpark-*-noarch.apk
+```
+
+Open LuCI, VPN, SnatchPark VPN, and enroll with the server URL and an auth key.
+The package adds the firewall zone `spvpn` and allows UDP 41641 from the WAN.
+The Go binary needs about 8 MB of flash.
 
 A site router is a normal peer. In the web UI: add the site, add its subnets,
 and choose the peer as router of each subnet. Then add rules, for example

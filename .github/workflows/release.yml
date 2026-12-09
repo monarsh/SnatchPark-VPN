@@ -66,11 +66,32 @@ jobs:
       - run: make dist ARCH=${{ matrix.arch }}
       - uses: actions/upload-artifact@v4
         with:
-          name: linux-${{ matrix.arch }}
+          name: pkg-linux-${{ matrix.arch }}
           path: |
             dist/*.tar.gz
             dist/*.deb
             dist/*.AppImage
+          if-no-files-found: error
+
+  openwrt:
+    name: OpenWrt packages
+    needs: [meta, checks]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: .ipk (OpenWrt 24.10) for all targets
+        run: make openwrt
+      - name: .apk (OpenWrt 25.12) with apk-tools 3
+        run: docker run --rm -v "$PWD/dist/openwrt:/w" -v "$PWD/packaging/openwrt:/s:ro" alpine:3.23 sh /s/build-apk.sh /w
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-openwrt
+          path: |
+            dist/openwrt/*.ipk
+            dist/openwrt/*.apk
           if-no-files-found: error
 
   docker:
@@ -102,13 +123,13 @@ jobs:
 
   release:
     name: GitHub release
-    needs: [meta, linux, docker]
+    needs: [meta, linux, openwrt, docker]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: linux-*
+          pattern: pkg-*
           path: out
           merge-multiple: true
       - name: Notes from releases.md

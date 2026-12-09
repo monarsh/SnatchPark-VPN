@@ -13,6 +13,45 @@ tests, commit and push to `main`. The `VERSION` change on `main` starts
 `.github/workflows/release.yml`. It creates tag `vX.Y.Z`, builds the files and
 publishes the GitHub release with this section as its notes.
 
+## v0.3.0 — 2026-12-09
+
+OpenWrt peer with a LuCI app.
+
+### OpenWrt packages
+- `snatchpark`: the `spvpn` daemon as a procd service with UCI config
+  `/etc/config/snatchpark` (enabled, server, port). It adds the network
+  interface `spvpn`, the firewall zone `spvpn` (device `spvpn0`) with
+  forwardings to and from `lan`, and a WAN rule for UDP 41641 (better hole
+  punching). The state stays in `/etc/spvpn/` across reboots and sysupgrade.
+- `luci-app-snatchpark`: VPN, SnatchPark VPN in LuCI. The Status page
+  enrolls the router (server URL and auth key) and shows the overlay IP,
+  endpoints, relay, routes, site NAT, traffic and each peer's path
+  (direct, relay, offline). Settings: enable, UDP port. Restart and log out.
+- Formats: `.ipk` for OpenWrt 24.10, `.apk` for OpenWrt 25.12 (not signed:
+  `apk add --allow-untrusted`).
+- Targets: x86_64, aarch64_generic, aarch64_cortex-a53, aarch64_cortex-a72,
+  arm_cortex-a7_neon-vfpv4, arm_cortex-a9_vfpv3-d16, arm_cortex-a15_neon-vfpv4,
+  arm_cortex-a7, mipsel_24kc, mips_24kc.
+
+### Peer CLI
+- On OpenWrt, `spvpn` uses `/etc/spvpn/state.json` and `/var/run/spvpn.sock`
+  and prints OpenWrt service hints.
+
+### Plan
+- Every Flutter peer app is a GUI app, also on Linux (v0.7.0 is required,
+  not optional). OpenWrt uses LuCI.
+
+### Tests
+- `test/openwrt/run.sh`: boots the official OpenWrt 24.10 and 25.12 images
+  in Docker, installs the packages, enrolls through the LuCI rpcd plugin,
+  checks a direct path, pings both ways, the fw4 rules and log out.
+- `test/openwrt/luci.mjs`: opens the LuCI Status and Settings pages in a
+  browser and saves screenshots. 17 checks per OpenWrt release.
+
+### Known limits
+- Tested in Docker on x86_64 only, not on router hardware.
+- Removing the package keeps the config, state and firewall zone.
+
 ## v0.2.4 — 2026-12-09
 
 The Flutter app has the theme and style of the web UI. The tunnel screens

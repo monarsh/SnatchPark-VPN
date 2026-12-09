@@ -34,7 +34,7 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   Put no model names in code, commits or docs.
 - **Secrets:** never commit keys, passwords or a real `server.yaml`.
 
-## Current version: 0.2.4
+## Current version: 0.3.0
 
 Phase 1 is done: server, web UI, peer core, Linux peer, packages, Docker
 image, CI and release workflows. v0.2.0 adds:
@@ -46,6 +46,12 @@ image, CI and release workflows. v0.2.0 adds:
   (run from a local machine with `user@server`); `scripts/remote.sh` runs
   on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
 - **Release workflow** creates the tag from `VERSION`.
+- v0.3.0 adds OpenWrt: `snatchpark` (Go daemon, procd service, UCI config,
+  firewall zone) and `luci-app-snatchpark` (rpcd plugin + Status/Settings
+  views). `.ipk` for OpenWrt 24.10, `.apk` for OpenWrt 25.12, 10 targets.
+  See "OpenWrt" below.
+- **Owner rule:** every Flutter peer app is a GUI app (Android, iOS, macOS,
+  Windows and Linux). OpenWrt is the only exception: it uses LuCI.
 - v0.2.4 adds the Flutter app theme (`apps/spvpn/lib/theme/`) and web-style
   widgets (`apps/spvpn/lib/widgets/sp_widgets.dart`), with a style preview
   screen and 4 widget tests. Change `sp_colors.dart` when `style.css`
@@ -104,6 +110,24 @@ image, CI and release workflows. v0.2.0 adds:
 - wireguard-go roaming is off (`DisableSomeRoamingForBrokenMobileSemantics`);
   the endpoint is always `peer-<id>` and magicsock chooses the path.
 
+### OpenWrt
+
+| Path | Content |
+|---|---|
+| `clients/openwrt/snatchpark/files/` | `/etc/init.d/snatchpark` (procd), `/etc/config/snatchpark`, `uci-defaults` (network `spvpn`, firewall zone `spvpn` on device `spvpn0`, forwardings with `lan`, WAN UDP rule), `keep.d` |
+| `clients/openwrt/snatchpark/scripts/` | `postinst`, `prerm` (shared by opkg and apk) |
+| `clients/openwrt/luci-app-snatchpark/files/` | rpcd plugin `/usr/libexec/rpcd/snatchpark` (status, login, logout, restart), menu, ACL, views `status.js` and `settings.js` |
+| `packaging/openwrt/build.sh` | Builds `.ipk` for 10 targets and the stage; `ONLY_ARCH=x86_64` for one |
+| `packaging/openwrt/build-apk.sh` | Builds `.apk` from the stage in `alpine:3.23` (OpenWrt's apk has no `mkpkg`); arch `all` becomes `noarch` |
+| `test/openwrt/run.sh` | Boots the official OpenWrt image (procd) in Docker, installs, enrolls via ubus, checks direct path, pings, fw4 rules (`fw4 print`), LuCI pages (`luci.mjs`, Playwright) |
+
+- State is in `/etc/spvpn/state.json` (flash; `/var` is RAM). Socket
+  `/var/run/spvpn.sock`. The CLI picks these paths on OpenWrt itself.
+- Depends: `kmod-tun ip-full nftables`; LuCI app: `luci-base rpcd`.
+- `.apk` files are not signed: `apk add --allow-untrusted`.
+- Not tested on real router hardware; only in the Docker image (x86_64).
+- Removing the package keeps the config, state and firewall zone.
+
 ### Server deploy
 
 ```bash
@@ -145,15 +169,16 @@ UI: start a server with a fresh DB, then
 
 One Flutter app gives the peer screens on Android, iOS, macOS, Windows and
 Linux. The VPN tunnel stays in the Go core. Each OS has a thin native part,
-because Flutter cannot run inside the OS tunnel process. OpenWrt stays Go + LuCI.
+because Flutter cannot run inside the OS tunnel process. Every Flutter peer
+app is a GUI app, also on Linux. OpenWrt stays Go + LuCI (no Flutter).
 
 | Version | Content |
 |---|---|
-| v0.3.0 | OpenWrt: `.ipk` for x86_64, aarch64, arm_cortex-a7, mipsel_24kc + `luci-app-snatchpark` (enroll, status, site router) |
+| v0.3.0 | Done: OpenWrt `.ipk`/`.apk` + `luci-app-snatchpark` |
 | v0.4.0 | Flutter app (`apps/spvpn`) + `core/mobile` + Android: Kotlin `VpnService`, `.aar`, minSdk 24 (Android 7 car head units), phone/tablet/car layouts in one app, per-ABI and universal APK |
 | v0.5.0 | `core/localapi` + Windows: Go service with wintun, Flutter Windows app (UI + tray), MSI (WiX) on `windows-latest` |
 | v0.6.0 | iOS + macOS: Flutter app + Swift `NEPacketTunnelProvider` + Go xcframework, unsigned builds on `macos-latest` |
-| v0.7.0 | Flutter Linux GUI: optional package `spvpn-gui` (.deb, AppImage) on top of the `spvpn` daemon |
+| v0.7.0 | Flutter Linux GUI (required): package `spvpn-gui` (.deb, AppImage) on top of the `spvpn` daemon |
 | v1.0.0 | Hardening, admin TOTP, key expiry, docs |
 
 ### Flutter design
