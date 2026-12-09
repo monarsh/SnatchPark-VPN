@@ -8,7 +8,7 @@ connect. Do the steps in this order.
 | 1. Install the server | Admin | Your computer → server (SSH) |
 | 2. First sign-in | Admin | Web UI |
 | 3. Make an auth key | Admin or operator | Web UI → Auth Keys |
-| 4. Install and enroll each peer | Device owner | Linux, Android, OpenWrt |
+| 4. Install and enroll each peer | Device owner | Linux, Windows, Android, OpenWrt |
 | 5. Approve the peers | Admin or operator | Web UI → Peers |
 | 6. Add access rules | Admin | Web UI → Access Rules |
 | 7. Check the connection | Anyone | Web UI → Dashboard, peer status |
@@ -103,6 +103,27 @@ systems: use the AppImage or the `.tar.gz`.
    The **Device name** is optional. Tap **Sign in**.
 4. On **Status**, tap **Connect**. Android asks for VPN permission: tap **OK**.
 
+### Windows 10 and 11 (x64)
+
+1. Download `spvpn-windows-VERSION-x64.msi` and run it. Windows asks for
+   administrator rights. SmartScreen can warn because the file is not
+   signed: click **More info** → **Run anyway**.
+2. Open **SnatchPark VPN** from the Start menu.
+3. Enter the **Server** URL and the **Auth key**, then click **Sign in**.
+   The tunnel starts at once. It starts again after a reboot.
+4. **Disconnect** on the Status page stops the tunnel. It stays down after a
+   reboot until you click **Connect**.
+
+Command line (PowerShell or cmd):
+
+```powershell
+& "C:\Program Files\SnatchPark VPN\spvpn.exe" login --server https://vpn.example.com --authkey spk_...
+& "C:\Program Files\SnatchPark VPN\spvpn.exe" status
+```
+
+To let other peers ping this PC, allow ICMP in Windows Defender Firewall.
+Windows puts the VPN adapter in the Public profile, which blocks ping.
+
 ### OpenWrt router
 
 OpenWrt 24.10 (opkg). Copy the files for your router architecture to `/tmp`.
@@ -179,6 +200,8 @@ ping 100.64.0.2          # the overlay IP of the other peer
 **Android:** the **Status** page shows "Connected" and your overlay IP. The
 **Peers** page shows each peer with **direct** or **relay** and the latency.
 
+**Windows:** the app **Status** and **Peers** pages, or `spvpn.exe status`.
+
 **OpenWrt:** LuCI → VPN → SnatchPark VPN → **Status**.
 
 Path values:
@@ -223,12 +246,16 @@ gets its own mapped range, and they stay apart unless a rule connects them.
 | Peers online, but ping fails | Add an access rule. The default is deny |
 | Path is always relay | Both peers are behind strict NAT. Open UDP 41641 on one side |
 | Path is none | Server UDP 3478 and 49160–49360 are open; `turn_public_ip` is the public IP |
+| Windows: "service is not running" | Start "SnatchPark VPN" in Services (`services.msc`), or reinstall the MSI |
+| Windows: no ping from other peers | Allow ICMPv4 in Windows Defender Firewall (the VPN adapter is a Public network) |
 | Android: Connect does nothing | Allow the VPN request. Turn off "Always-on VPN" for other VPN apps |
-| Remove a device | **Peers** → delete. On the device: `spvpn logout`, or **Settings** → **Sign out** in the app |
+| Remove a device | **Peers** → delete. On the device: `spvpn logout`, or **Settings** → **Sign out** in the app. Windows: also uninstall in **Settings** → **Apps** |
 
 Logs:
 
 - Server: `journalctl -u spvpn-server -f`
 - Linux peer: `journalctl -u spvpn -f`
 - Android: app **Settings** → **Show logs**
+- Windows: app **Settings** → **Show logs**, `spvpn.exe logs`, or
+  `%ProgramData%\SnatchPark\spvpn.log`
 - OpenWrt: `logread -e spvpn`

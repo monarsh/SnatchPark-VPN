@@ -17,11 +17,12 @@ peers to a working peer connection.
 | Peer core | `core/` | WireGuard (wireguard-go), NAT traversal (`magicsock`, `disco`), packet filter, site NAT |
 | Flutter app | `apps/spvpn/` | Peer GUI app (theme, logo and widgets of the web UI): sign-in, Status, Peers, Settings |
 | Android peer | `apps/spvpn/android/`, `core/mobile/` | Flutter app + `VpnService` + Go core (`.aar`). Android 7 and later: phone, tablet, car head unit. Per-ABI and universal APK |
+| Windows peer | `clients/windows/`, `core/localapi/`, `apps/spvpn/windows/` | Service `spvpn.exe` (wintun) + Flutter app, MSI installer. Windows 10 and 11, x64 |
 | OpenWrt peer | `clients/openwrt/` | `snatchpark` package (procd service, firewall zone) and `luci-app-snatchpark` (LuCI pages) |
 | Linux peer | `clients/linux/` | `spvpn` CLI and daemon: .deb (Debian, Ubuntu, Mint), AppImage, tar.gz |
 
 Planned peer apps (see `handover.md`): the same Flutter GUI app for iOS,
-macOS, Windows and Linux. The tunnel runs in the Go core with a thin native
+macOS and Linux. The tunnel runs in the Go core with a thin native
 part per OS.
 
 ### Android
@@ -33,6 +34,14 @@ part per OS.
    key, then tap **Connect** and allow the VPN request.
 
 The APK is signed with a debug key. Sign it again before you publish it in a store.
+
+### Windows
+
+1. Download `spvpn-windows-VERSION-x64.msi` from the release and run it
+   (administrator). Windows SmartScreen can warn: the MSI is not signed.
+2. Open **SnatchPark VPN** from the Start menu. Enter the server URL and an
+   auth key, then **Sign in**. The tunnel starts.
+3. CLI (any terminal): `"C:\Program Files\SnatchPark VPN\spvpn.exe" status`.
 
 ## How it works
 
@@ -147,6 +156,8 @@ make build          # bin/spvpn-server, bin/spvpn
 make test           # go vet + unit tests
 make e2e            # namespaces: NAT traversal, relay, System A/B isolation (root)
 sudo BIN=$PWD/bin ./test/mobile/run.sh   # Go mobile core in a namespace (root)
+sudo BIN=$PWD/bin ./test/localapi/run.sh # local API service (Windows logic) in a namespace (root)
+pwsh packaging/windows/build.ps1         # on Windows: MSI and zip (Go, Flutter, .NET)
 make android-core   # Go core .aar (needs gomobile, Android SDK and NDK)
 cd apps/spvpn && flutter test && flutter build apk --split-per-abi
 make dist ARCH=amd64  # tar.gz, .deb, AppImage (needs nfpm, appimagetool)

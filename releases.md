@@ -13,6 +13,37 @@ tests, commit and push to `main`. The `VERSION` change on `main` starts
 `.github/workflows/release.yml`. It creates tag `vX.Y.Z`, builds the files and
 publishes the GitHub release with this section as its notes.
 
+## v0.6.0 — 2026-12-09
+
+New platform: Windows 10 and 11 (x64). The peer app is the same Flutter GUI app.
+
+### Windows
+- `spvpn-windows-VERSION-x64.msi` installs the app, the service and
+  `wintun.dll`. The service "SnatchPark VPN" starts with Windows and runs the
+  tunnel. A firewall rule allows UDP 41641 for direct paths.
+- The app talks to the service over a local API (127.0.0.1:41112). Normal
+  users can connect and disconnect; they do not need administrator rights.
+- The WireGuard key is in `%ProgramData%\SnatchPark\private`. Only SYSTEM
+  and Administrators can open it.
+- `spvpn.exe` is also a CLI: `login`, `up`, `down`, `status`, `logs`,
+  `logout`, `install`, `uninstall`, `run`.
+- `spvpn-windows-VERSION-x64.zip`: `spvpn.exe` and `wintun.dll` without the
+  app, for servers.
+- Limits: a Windows peer cannot be a site router. No tray icon yet.
+
+### Core
+- New `core/localapi`: one engine with login, up, down, logout, status and
+  logs over a local HTTP API with a token. The tunnel state (up or down)
+  stays after a restart. Requests from web pages (with `Origin`) are refused.
+
+### Tests
+- `test/localapi/run.sh`: the local API service in a Linux namespace (13
+  checks: token, login, pings, down, up, logout).
+- `test/windows/run.ps1` on a Windows runner: installs the MSI, enrolls,
+  checks the adapter address, route and MTU, down/up across service
+  restarts, starts the app, logs out and uninstalls.
+- Flutter: tests for the local API client.
+
 ## v0.5.0 — 2026-12-09
 
 New platform: Android. The peer app is a Flutter GUI app.

@@ -34,7 +34,7 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   Put no model names in code, commits or docs.
 - **Secrets:** never commit keys, passwords or a real `server.yaml`.
 
-## Current version: 0.5.0
+## Current version: 0.6.0
 
 Phase 1 is done: server, web UI, peer core, Linux peer, packages, Docker
 image, CI and release workflows. v0.2.0 adds:
@@ -46,6 +46,7 @@ image, CI and release workflows. v0.2.0 adds:
   (run from a local machine with `user@server`); `scripts/remote.sh` runs
   on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
 - **Release workflow** creates the tag from `VERSION`.
+- v0.6.0: Windows. See "Windows" below.
 - `docs/manual.md`: user manual (server to peer connection). Update it when
   a web UI label, CLI command or install step changes.
 - v0.5.0: Android. See "Android" below. The Flutter app now has the real
@@ -122,6 +123,7 @@ image, CI and release workflows. v0.2.0 adds:
 | `test/e2e/run.sh` | Namespace test (17 checks) |
 | `test/ui/smoke.mjs` | Playwright web UI test |
 | `test/mobile/run.sh` | Mobile core namespace test (5 checks) |
+| `test/localapi/run.sh` | Local API service namespace test (13 checks) |
 
 ### Key design points
 
@@ -184,6 +186,28 @@ image, CI and release workflows. v0.2.0 adds:
   still stop the app under memory pressure; add a notification if needed.
 - No EventChannel: the app polls `status` each second.
 
+### Windows (v0.6.0)
+
+| Path | Content |
+|---|---|
+| `core/localapi/` | `Service` (one engine: `Login`, `Up`, `Down`, `Logout`, `Status`, `Logs`; `want_up` in `prefs.json`) and `Handler` (HTTP API, token header `X-SPVPN-Token`, refuses `Origin`). `Client` for CLIs |
+| `clients/windows/cmd/spvpn/` | `spvpn.exe`: Windows service `SnatchParkVPN` (`service`), CLI, `install`/`uninstall`, `run` (console). `router_windows.go`: winipcfg address, routes, MTU 1280; fixed wintun GUID |
+| `apps/spvpn/windows/` | Flutter runner (from `flutter create`). Binary `SnatchParkVPN.exe` (not `spvpn.exe`: that is the service) |
+| `apps/spvpn/lib/tunnel/local_api_tunnel.dart` | `TunnelApi` over the local API; `main.dart` picks it on Windows |
+| `packaging/windows/` | `spvpn.wxs` (WiX v5: `Files` harvest, ServiceInstall, firewall UDP 41641, Start menu; keep the UpgradeCode) and `build.ps1` (wintun 0.14.1 with SHA256 check, VC++ runtime DLLs next to the app, MSI and zip) |
+| `test/localapi/` | `lapeer` (the same service on Linux) and `run.sh` (13 checks) |
+| `test/windows/run.ps1` | CI test on `windows-latest`: MSI install, enroll, adapter, down/up across restarts, app start, uninstall |
+
+- Data: `%ProgramData%\SnatchPark\` (`localapi.token` readable by Users,
+  `prefs.json`, `spvpn.log`); `private\state.json` (SYSTEM and
+  Administrators only, protected DACL).
+- Local API: `127.0.0.1:41112` (`SPVPN_API` changes it; the app uses the
+  default). Any local user can control the VPN (like other VPN clients).
+- Not done: tray icon, site router on Windows, ARM64 MSI, code signing,
+  DNS. The GUI is checked only for a clean start in CI, not by a person.
+- The Linux daemon still uses its own status socket; v0.8.0 (Linux GUI) can
+  move it to `core/localapi`.
+
 ### Server deploy
 
 ```bash
@@ -234,7 +258,7 @@ app is a GUI app, also on Linux. OpenWrt stays Go + LuCI (no Flutter).
 |---|---|
 | v0.3.0 | Done: OpenWrt `.ipk`/`.apk` + `luci-app-snatchpark` |
 | v0.5.0 | Done: Flutter GUI app + `core/mobile` + Android (`VpnService`, `.aar`, minSdk 24, phone/tablet/car layouts, per-ABI and universal APK) |
-| v0.6.0 | `core/localapi` + Windows: Go service with wintun, Flutter Windows app (UI + tray), MSI (WiX) on `windows-latest` |
+| v0.6.0 | Done: `core/localapi` + Windows service (wintun) + Flutter Windows app + MSI. Tray icon not done |
 | v0.7.0 | iOS + macOS: Flutter app + Swift `NEPacketTunnelProvider` + Go xcframework, unsigned builds on `macos-latest` |
 | v0.8.0 | Flutter Linux GUI (required): package `spvpn-gui` (.deb, AppImage) on top of the `spvpn` daemon |
 | v1.0.0 | Hardening, admin TOTP, key expiry, docs |
