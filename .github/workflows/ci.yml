@@ -128,6 +128,66 @@ jobs:
             dist/*.zip
           if-no-files-found: error
 
+  apple:
+    name: iOS and macOS (utun test, core, unsigned apps)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Go core on a real utun (ping through the tunnel)
+        run: |
+          go test ./core/mobile/ ./test/echopeer/
+          go build -o bin/spvpn-server ./server/cmd/spvpn-server
+          go build -o bin/echopeer ./test/echopeer
+          go build -o bin/utunpeer ./test/apple/utunpeer
+          BIN=$PWD/bin ./test/apple/run.sh
+      - name: Go core (.xcframework)
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          gomobile init
+          make apple-core
+          ls apps/spvpn/apple/Frameworks/Spvpncore.xcframework
+      - name: Xcode targets (the committed project must be up to date)
+        run: |
+          gem list -i xcodeproj || sudo gem install xcodeproj
+          ruby packaging/apple/add_tunnel.rb apps/spvpn ios
+          ruby packaging/apple/add_tunnel.rb apps/spvpn macos
+          git diff --stat -- apps/spvpn/ios apps/spvpn/macos
+      - name: Unsigned iOS and macOS apps
+        working-directory: apps/spvpn
+        env:
+          XCODE_XCCONFIG_FILE: ${{ github.workspace }}/packaging/apple/unsigned.xcconfig
+        run: |
+          V=$(cat ../../VERSION)
+          IFS=. read -r MA MI PA <<< "$V"
+          CODE=$((MA * 10000 + MI * 100 + PA))
+          flutter pub get
+          flutter build ios --release --no-codesign --build-name "$V" --build-number "$CODE"
+          flutter build macos --release --build-name "$V" --build-number "$CODE"
+          mkdir -p ../../dist /tmp/ipa/Payload
+          IOSAPP=build/ios/iphoneos/Runner.app
+          MACAPP="build/macos/Build/Products/Release/SnatchPark VPN.app"
+          test -d "$IOSAPP/PlugIns/PacketTunnel.appex"
+          test -d "$MACAPP/Contents/PlugIns/PacketTunnel.appex"
+          cp -R "$IOSAPP" /tmp/ipa/Payload/
+          (cd /tmp/ipa && zip -qry "$OLDPWD/../../dist/spvpn-ios-$V-unsigned.ipa" Payload)
+          ditto -c -k --keepParent "$MACAPP" "../../dist/spvpn-macos-$V-unsigned.zip"
+          ls -l ../../dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-apple
+          path: |
+            dist/*.ipa
+            dist/*.zip
+          if-no-files-found: error
+
   openwrt:
     name: OpenWrt ${{ matrix.release }} package
     runs-on: ubuntu-latest

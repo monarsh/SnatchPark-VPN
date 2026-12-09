@@ -14,10 +14,11 @@ const tunMTU = 1280
 var errTUNClosed = errors.New("tun closed")
 
 // fdTUN is a tun.Device on a file descriptor from the OS (Android
-// VpnService). The OS gives a new descriptor when the routes change, so the
+// VpnService, Apple utun). The OS gives a new descriptor when the routes change, so the
 // descriptor can be swapped while WireGuard reads. Read waits until the
 // first descriptor arrives.
 type fdTUN struct {
+	hdr    int // 4 on Apple utun: each packet starts with the address family
 	mu     sync.Mutex
 	cond   *sync.Cond
 	file   *os.File
@@ -26,8 +27,14 @@ type fdTUN struct {
 	events chan tun.Event
 }
 
-func newFDTUN() *fdTUN {
-	t := &fdTUN{events: make(chan tun.Event, 4)}
+// Address family values in the utun header (Darwin).
+const (
+	afInet  = 2
+	afInet6 = 30
+)
+
+func newFDTUN(hdr int) *fdTUN {
+	t := &fdTUN{hdr: hdr, events: make(chan tun.Event, 4)}
 	t.cond = sync.NewCond(&t.mu)
 	return t
 }
@@ -89,9 +96,12 @@ func (t *fdTUN) Read(bufs [][]byte, sizes []int, offset int) (int, error) {
 		if err != nil {
 			return 0, os.ErrClosed
 		}
-		n, err := f.Read(bufs[0][offset:])
+		n, err := f.Read(bufs[0][offset-t.hdr:])
 		if err == nil {
-			sizes[0] = n
+			if n <= t.hdr {
+				continue
+			}
+			sizes[0] = n - t.hdr
 			return 1, nil
 		}
 		if t.swapped(gen) {
@@ -107,7 +117,14 @@ func (t *fdTUN) Write(bufs [][]byte, offset int) (int, error) {
 		return 0, os.ErrClosed
 	}
 	for i, b := range bufs {
-		if _, err := f.Write(b[offset:]); err != nil {
+		if t.hdr > 0 {
+			af := byte(afInet)
+			if len(b) > offset && b[offset]>>4 == 6 {
+				af = afInet6
+			}
+			copy(b[offset-4:offset], []byte{0, 0, 0, af})
+		}
+		if _, err := f.Write(b[offset-t.hdr:]); err != nil {
 			if !t.swapped(gen) {
 				return i, err
 			}

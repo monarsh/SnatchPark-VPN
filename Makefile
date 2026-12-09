@@ -3,7 +3,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 GO      := CGO_ENABLED=0 go
 DIST    := dist
 
-.PHONY: build test e2e ui-smoke dist openwrt android-core clean
+.PHONY: build test e2e ui-smoke dist openwrt android-core apple-core clean
 
 build:
 	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/spvpn-server ./server/cmd/spvpn-server
@@ -49,3 +49,10 @@ android-core:
 		-javapkg com.snatchpark.core -trimpath \
 		-ldflags "-checklinkname=0 -s -w -X github.com/monarsh/snatchpark-vpn/core/mobile.version=$(VERSION)" \
 		-o apps/spvpn/android/app/libs/spvpncore.aar ./core/mobile
+
+# Go core for iOS and macOS (needs gomobile and Xcode, on macOS).
+apple-core:
+	mkdir -p apps/spvpn/apple/Frameworks
+	gomobile bind -v -target=ios,iossimulator,macos -iosversion 15 \
+		-trimpath -ldflags "-s -w -X github.com/monarsh/snatchpark-vpn/core/mobile.version=$(VERSION)" \
+		-o apps/spvpn/apple/Frameworks/Spvpncore.xcframework ./core/mobile

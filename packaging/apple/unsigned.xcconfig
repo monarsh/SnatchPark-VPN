@@ -1,0 +1,6 @@
+// CI only (XCODE_XCCONFIG_FILE): build without code signing.
+// The owner signs the app and the extension in Xcode (team, App Group,
+// Network Extension capability) before they can run on a device.
+CODE_SIGNING_ALLOWED = NO
+CODE_SIGNING_REQUIRED = NO
+CODE_SIGN_IDENTITY =

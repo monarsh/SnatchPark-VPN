@@ -1,3 +1,5 @@
+//go:build linux
+
 // mobilepeer runs core/mobile on Linux the way the Android app does: the
 // "platform" creates a TUN descriptor for each Configure call and hands it
 // to the core. Test use only (test/mobile/run.sh).

@@ -48,6 +48,23 @@ var (
 
 func statePath(dir string) string { return filepath.Join(dir, "state.json") }
 
+var utun bool
+
+// UseUTUNHeader tells the core that the tunnel descriptor is an Apple utun:
+// each packet has a 4-byte address family header. Call it before Start.
+func UseUTUNHeader(on bool) {
+	mu.Lock()
+	utun = on
+	mu.Unlock()
+}
+
+func tunHeader() int {
+	if utun {
+		return 4
+	}
+	return 0
+}
+
 // Version returns the core version.
 func Version() string { return version }
 
@@ -60,7 +77,7 @@ func IsEnrolled(stateDir string) bool {
 // Login enrolls this device. It returns JSON {"peer_id":N,"approved":bool}.
 func Login(stateDir, server, authKey, hostname, osName string) (string, error) {
 	if hostname == "" {
-		hostname = "android"
+		hostname = osName
 	}
 	ctx, c := context.WithTimeout(context.Background(), 30*time.Second)
 	defer c()
@@ -113,7 +130,7 @@ func Start(stateDir, hostname, osName string, p Platform) error {
 		logs.add(time.Now().Format("15:04:05 ") + line)
 		p.Log(line)
 	}
-	t := newFDTUN()
+	t := newFDTUN(tunHeader())
 	e, err := engine.New(engine.Config{
 		State: st, TUN: t, Router: &router{p: p, tun: t},
 		Hostname: hostname, OS: osName, Version: version, Logf: logf,

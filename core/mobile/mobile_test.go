@@ -22,7 +22,7 @@ func pair(t *testing.T) (int, int) {
 }
 
 func TestFDTUNReadWriteAndSwap(t *testing.T) {
-	tn := newFDTUN()
+	tn := newFDTUN(0)
 	got := make(chan string, 4)
 	go func() {
 		buf := [][]byte{make([]byte, 2000)}
@@ -122,7 +122,7 @@ func (f *fakePlatform) Configure(string) int32 {
 
 func TestRouterAsksOnlyOnChange(t *testing.T) {
 	p := &fakePlatform{}
-	r := &router{p: p, tun: newFDTUN()}
+	r := &router{p: p, tun: newFDTUN(0)}
 	c := engine.RouterConfig{LocalAddr: netip.MustParsePrefix("100.64.0.3/32"), OverlayCIDR: netip.MustParsePrefix("100.64.0.0/16")}
 	for i := 0; i < 3; i++ {
 		if err := r.Set(c); err != nil {
@@ -146,5 +146,42 @@ func TestStatusWhenStopped(t *testing.T) {
 	}
 	if IsEnrolled(t.TempDir()) {
 		t.Fatal("empty dir enrolled")
+	}
+}
+
+func TestUTUNHeader(t *testing.T) {
+	tn := newFDTUN(4)
+	defer tn.Close()
+	a, osA := pair(t)
+	if err := tn.Set(a); err != nil {
+		t.Fatal(err)
+	}
+	<-tn.Events()
+
+	// From the OS: the 4-byte family header is removed.
+	unix.Write(osA, append([]byte{0, 0, 0, afInet}, 0x45, 1, 2))
+	buf := [][]byte{make([]byte, 100)}
+	sizes := []int{0}
+	if n, err := tn.Read(buf, sizes, 16); n != 1 || err != nil {
+		t.Fatalf("read %d %v", n, err)
+	}
+	if got := buf[0][16 : 16+sizes[0]]; string(got) != "\x45\x01\x02" {
+		t.Fatalf("read %x", got)
+	}
+
+	// To the OS: the header is added, with the family from the IP version.
+	for _, c := range []struct {
+		first byte
+		af    byte
+	}{{0x45, afInet}, {0x60, afInet6}} {
+		pkt := append(make([]byte, 16), c.first, 9)
+		if n, err := tn.Write([][]byte{pkt}, 16); n != 1 || err != nil {
+			t.Fatalf("write %d %v", n, err)
+		}
+		b := make([]byte, 100)
+		n, _ := unix.Read(osA, b)
+		if want := []byte{0, 0, 0, c.af, c.first, 9}; string(b[:n]) != string(want) {
+			t.Fatalf("os got %x, want %x", b[:n], want)
+		}
 	}
 }
