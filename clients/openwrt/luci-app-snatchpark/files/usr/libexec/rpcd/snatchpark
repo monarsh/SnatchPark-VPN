@@ -1,0 +1,98 @@
+#!/bin/sh
+# rpcd plugin: ubus object "snatchpark" for the LuCI app.
+#   status  - daemon status (spvpn status --json) or the enroll state
+#   login   - enroll with server and auth key, then start the service
+#   logout  - stop the service and delete the peer state
+#   restart - restart the service
+
+. /usr/share/libubox/jshn.sh
+
+SPVPN=/usr/sbin/spvpn
+STATE=/etc/spvpn/state.json
+SOCKET=/var/run/spvpn.sock
+
+enrolled() {
+	[ -s "$STATE" ] && grep -q '"node_token": *"[^"]' "$STATE"
+}
+
+do_status() {
+	local out enabled
+	enabled="$(uci -q get snatchpark.main.enabled || echo 0)"
+	if out="$("$SPVPN" status --json --socket "$SOCKET" 2>/dev/null)" && [ -n "$out" ]; then
+		printf '{"running":true,"enrolled":true,"enabled":%s,"status":%s}\n' \
+			"$([ "$enabled" = 1 ] && echo true || echo false)" "$out"
+		return
+	fi
+	json_init
+	json_add_boolean running 0
+	if enrolled; then json_add_boolean enrolled 1; else json_add_boolean enrolled 0; fi
+	json_add_boolean enabled "$([ "$enabled" = 1 ] && echo 1 || echo 0)"
+	json_add_string server "$(uci -q get snatchpark.main.server)"
+	json_dump
+}
+
+do_login() {
+	local input server authkey hostname out rc
+	read -r input
+	json_load "$input"
+	json_get_var server server
+	json_get_var authkey authkey
+	json_get_var hostname hostname
+	json_init
+	if [ -z "$server" ] || [ -z "$authkey" ]; then
+		json_add_boolean ok 0
+		json_add_string output "Server and auth key are required."
+		json_dump
+		return
+	fi
+	mkdir -p /etc/spvpn && chmod 700 /etc/spvpn
+	if [ -n "$hostname" ]; then
+		out="$("$SPVPN" login --state "$STATE" --server "$server" --authkey "$authkey" --hostname "$hostname" 2>&1)"
+	else
+		out="$("$SPVPN" login --state "$STATE" --server "$server" --authkey "$authkey" 2>&1)"
+	fi
+	rc=$?
+	if [ $rc -eq 0 ]; then
+		uci set snatchpark.main.server="$server"
+		uci set snatchpark.main.enabled=1
+		uci commit snatchpark
+		/etc/init.d/snatchpark restart >/dev/null 2>&1
+		json_add_boolean ok 1
+	else
+		json_add_boolean ok 0
+	fi
+	json_add_string output "$out"
+	json_dump
+}
+
+do_logout() {
+	/etc/init.d/snatchpark stop >/dev/null 2>&1
+	rm -f "$STATE"
+	uci set snatchpark.main.enabled=0
+	uci commit snatchpark
+	json_init
+	json_add_boolean ok 1
+	json_dump
+}
+
+do_restart() {
+	/etc/init.d/snatchpark restart >/dev/null 2>&1
+	json_init
+	json_add_boolean ok 1
+	json_dump
+}
+
+case "$1" in
+list)
+	echo '{"status":{},"login":{"server":"str","authkey":"str","hostname":"str"},"logout":{},"restart":{}}'
+	;;
+call)
+	case "$2" in
+	status) do_status ;;
+	login) do_login ;;
+	logout) do_logout ;;
+	restart) do_restart ;;
+	*) echo '{"error":"unknown method"}' ;;
+	esac
+	;;
+esac

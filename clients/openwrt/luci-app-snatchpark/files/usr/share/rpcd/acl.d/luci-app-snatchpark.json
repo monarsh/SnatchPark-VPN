@@ -1,0 +1,13 @@
+{
+	"luci-app-snatchpark": {
+		"description": "Grant access to SnatchPark VPN",
+		"read": {
+			"ubus": { "snatchpark": [ "status" ] },
+			"uci": [ "snatchpark" ]
+		},
+		"write": {
+			"ubus": { "snatchpark": [ "login", "logout", "restart" ] },
+			"uci": [ "snatchpark" ]
+		}
+	}
+}

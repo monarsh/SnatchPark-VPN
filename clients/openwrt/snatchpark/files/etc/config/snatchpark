@@ -1,0 +1,7 @@
+config snatchpark 'main'
+	# 1 = start the tunnel. LuCI and "spvpn login" set it.
+	option enabled '0'
+	# Control server URL, for example https://vpn.example.com (set by login).
+	option server ''
+	# UDP port for WireGuard, disco and STUN. The firewall rule follows it.
+	option port '41641'

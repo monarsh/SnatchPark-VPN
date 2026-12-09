@@ -36,9 +36,28 @@ import (
 var version = "dev"
 
 const (
-	defaultState  = "/var/lib/spvpn/state.json"
-	defaultSocket = "/run/spvpn/spvpn.sock"
+	linuxState    = "/var/lib/spvpn/state.json"
+	linuxSocket   = "/run/spvpn/spvpn.sock"
+	openwrtState  = "/etc/spvpn/state.json" // /var is in RAM on OpenWrt
+	openwrtSocket = "/var/run/spvpn.sock"
 )
+
+var defaultState, defaultSocket, restartHint, startHint = pathDefaults()
+
+// pathDefaults returns the state and socket paths and the service hints.
+func pathDefaults() (state, socket, restart, start string) {
+	if isOpenWrt() {
+		return openwrtState, openwrtSocket, "/etc/init.d/snatchpark restart",
+			"uci set snatchpark.main.enabled=1 && uci commit snatchpark && /etc/init.d/snatchpark restart"
+	}
+	return linuxState, linuxSocket, "sudo systemctl restart spvpn",
+		"sudo systemctl enable --now spvpn  (or: sudo spvpn daemon)"
+}
+
+func isOpenWrt() bool {
+	b, err := os.ReadFile("/etc/openwrt_release")
+	return err == nil && len(b) > 0
+}
 
 func usage() {
 	fmt.Fprintf(os.Stderr, `spvpn %s - SnatchPark VPN peer
@@ -84,7 +103,7 @@ func main() {
 		_ = fs.Parse(args)
 		err = os.Remove(*statePath)
 		if err == nil {
-			fmt.Println("Logged out. Restart the service: sudo systemctl restart spvpn")
+			fmt.Println("Logged out. Restart the service:", restartHint)
 		}
 	case "version", "--version", "-v":
 		fmt.Println(version)
@@ -106,7 +125,7 @@ func envOr(k, d string) string {
 }
 
 func osName() string {
-	if b, err := os.ReadFile("/etc/openwrt_release"); err == nil && len(b) > 0 {
+	if isOpenWrt() {
 		return "openwrt"
 	}
 	if b, err := os.ReadFile("/etc/os-release"); err == nil {
@@ -159,7 +178,7 @@ func login(statePath, server, key, host string) error {
 	if !res.Approved {
 		fmt.Println("An admin must approve this peer in the web UI (Peers page).")
 	}
-	fmt.Println("Start the tunnel: sudo systemctl enable --now spvpn  (or: sudo spvpn daemon)")
+	fmt.Println("Start the tunnel:", startHint)
 	return nil
 }
 

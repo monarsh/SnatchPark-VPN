@@ -45,6 +45,22 @@ jobs:
       - run: flutter analyze
       - run: flutter test
 
+  openwrt:
+    name: OpenWrt ${{ matrix.release }} package
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ["24.10", "25.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: make build
+      - run: ONLY_ARCH=x86_64 ./packaging/openwrt/build.sh
+      - run: sudo ./test/openwrt/run.sh ${{ matrix.release }}
+
   e2e:
     name: End-to-end (network namespaces)
     runs-on: ubuntu-latest

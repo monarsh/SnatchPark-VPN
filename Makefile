@@ -3,7 +3,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 GO      := CGO_ENABLED=0 go
 DIST    := dist
 
-.PHONY: build test e2e ui-smoke dist clean
+.PHONY: build test e2e ui-smoke dist openwrt clean
 
 build:
 	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/spvpn-server ./server/cmd/spvpn-server
@@ -30,6 +30,11 @@ dist:
 	VERSION=$(VERSION) ARCH=$(ARCH) nfpm package -f packaging/nfpm-client.yaml -p deb -t $(DIST)/
 	VERSION=$(VERSION) ARCH=$(ARCH) nfpm package -f packaging/nfpm-server.yaml -p deb -t $(DIST)/
 	if [ "$(ARCH)" = amd64 ]; then VERSION=$(VERSION) BIN=$(DIST)/$(ARCH)/spvpn OUT=$(DIST) ./packaging/appimage/build.sh; fi
+
+# OpenWrt .ipk packages for all targets (and the stage for .apk packages).
+# .apk: run packaging/openwrt/build-apk.sh in an OpenWrt 25.12 image.
+openwrt:
+	VERSION=$(VERSION) ./packaging/openwrt/build.sh $(DIST)/openwrt
 
 clean:
 	rm -rf bin build $(DIST)

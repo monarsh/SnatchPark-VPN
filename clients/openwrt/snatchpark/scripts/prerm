@@ -1,0 +1,6 @@
+#!/bin/sh
+# Runs before remove. The config, state and firewall zone stay; see the README.
+[ -n "${IPKG_INSTROOT}" ] && exit 0
+/etc/init.d/snatchpark stop >/dev/null 2>&1
+/etc/init.d/snatchpark disable >/dev/null 2>&1
+exit 0

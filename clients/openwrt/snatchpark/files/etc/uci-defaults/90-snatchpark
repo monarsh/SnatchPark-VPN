@@ -1,0 +1,36 @@
+#!/bin/sh
+# Adds the spvpn network interface and firewall zone once.
+# The peer filters inbound traffic by the access rules itself, so the zone
+# accepts what reaches the kernel. Site routers forward to the LAN.
+
+if ! uci -q get network.spvpn >/dev/null; then
+	uci set network.spvpn=interface
+	uci set network.spvpn.proto='none'
+	uci set network.spvpn.device='spvpn0'
+	uci commit network
+fi
+
+if ! uci -q get firewall.spvpn >/dev/null; then
+	uci set firewall.spvpn=zone
+	uci set firewall.spvpn.name='spvpn'
+	uci add_list firewall.spvpn.network='spvpn'
+	uci set firewall.spvpn.input='ACCEPT'
+	uci set firewall.spvpn.output='ACCEPT'
+	uci set firewall.spvpn.forward='ACCEPT'
+	uci set firewall.spvpn_lan=forwarding
+	uci set firewall.spvpn_lan.src='spvpn'
+	uci set firewall.spvpn_lan.dest='lan'
+	uci set firewall.lan_spvpn=forwarding
+	uci set firewall.lan_spvpn.src='lan'
+	uci set firewall.lan_spvpn.dest='spvpn'
+	# Lets peers reach this router directly (better hole punching).
+	uci set firewall.spvpn_wan_udp=rule
+	uci set firewall.spvpn_wan_udp.name='Allow-SnatchPark-UDP'
+	uci set firewall.spvpn_wan_udp.src='wan'
+	uci set firewall.spvpn_wan_udp.proto='udp'
+	uci set firewall.spvpn_wan_udp.dest_port="$(uci -q get snatchpark.main.port || echo 41641)"
+	uci set firewall.spvpn_wan_udp.target='ACCEPT'
+	uci commit firewall
+fi
+
+exit 0
