@@ -1,13 +1,15 @@
 #!/bin/sh
 # Makes .apk packages (OpenWrt 25.12 and newer) from the stage of build.sh.
-# Run it inside an OpenWrt 25.12 image, which has apk-tools 3 (apk mkpkg):
+# It needs apk-tools 3 with "apk mkpkg". The OpenWrt image has no mkpkg, so
+# run it in Alpine (apk-tools 3 since Alpine 3.23):
 #
 #   docker run --rm -v "$PWD/dist/openwrt:/w" -v "$PWD/packaging/openwrt:/s:ro" \
-#     openwrt/rootfs:x86_64-openwrt-25.12 sh /s/build-apk.sh /w
+#     alpine:3.23 sh /s/build-apk.sh /w
 #
 # The packages are not signed: install with  apk add --allow-untrusted FILE.apk
 set -eu
 W=${1:-/w}
+apk --version
 cd "$W/stage"
 for meta in *.meta; do
 	NAME= VERSION= ARCH= DEPENDS= DESC= SCRIPTS=

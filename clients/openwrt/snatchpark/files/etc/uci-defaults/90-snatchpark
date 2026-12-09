@@ -14,6 +14,8 @@ if ! uci -q get firewall.spvpn >/dev/null; then
 	uci set firewall.spvpn=zone
 	uci set firewall.spvpn.name='spvpn'
 	uci add_list firewall.spvpn.network='spvpn'
+	# The device keeps the rules in fw4 also while spvpn0 is down.
+	uci add_list firewall.spvpn.device='spvpn0'
 	uci set firewall.spvpn.input='ACCEPT'
 	uci set firewall.spvpn.output='ACCEPT'
 	uci set firewall.spvpn.forward='ACCEPT'

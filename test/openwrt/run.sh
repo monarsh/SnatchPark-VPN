@@ -55,7 +55,7 @@ if [ "$REL" = 24.10 ]; then
 	INSTALL='opkg install /pkgs/snatchpark_*_x86_64.ipk /pkgs/luci-app-snatchpark_*_all.ipk'
 else
 	echo "==> build .apk packages with apk mkpkg"
-	docker run --rm -v "$PKGS:/w" -v "$ROOT/packaging/openwrt:/s:ro" "$IMG" sh /s/build-apk.sh /w || die "apk mkpkg"
+	docker run --rm -v "$PKGS:/w" -v "$ROOT/packaging/openwrt:/s:ro" alpine:3.23 sh /s/build-apk.sh /w || die "apk mkpkg"
 	PREP='mkdir -p /var/lock /var/run && apk update && apk add luci-base rpcd ip-full kmod-tun nftables'
 	INSTALL='apk add --allow-untrusted /pkgs/snatchpark-*-x86_64.apk /pkgs/luci-app-snatchpark-*-all.apk'
 fi

@@ -32,7 +32,7 @@ dist:
 	if [ "$(ARCH)" = amd64 ]; then VERSION=$(VERSION) BIN=$(DIST)/$(ARCH)/spvpn OUT=$(DIST) ./packaging/appimage/build.sh; fi
 
 # OpenWrt .ipk packages for all targets (and the stage for .apk packages).
-# .apk: run packaging/openwrt/build-apk.sh in an OpenWrt 25.12 image.
+# .apk: run packaging/openwrt/build-apk.sh in alpine:3.23 (see the script).
 openwrt:
 	VERSION=$(VERSION) ./packaging/openwrt/build.sh $(DIST)/openwrt
 
