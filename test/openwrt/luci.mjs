@@ -21,7 +21,8 @@ try {
     await page.fill('input[name="luci_username"]', "root");
     await page.fill('input[name="luci_password"]', "");
     await page.press('input[name="luci_password"]', "Enter");
-    await page.waitForURL(/\/admin\//, { timeout: 20000 });
+    // The URL stays /cgi-bin/luci/ after login; the menu shows "Log out".
+    await page.getByRole("link", { name: "Log out" }).waitFor({ timeout: 20000 });
   });
   await step("status page", async () => {
     await page.goto(base + "/cgi-bin/luci/admin/vpn/snatchpark/status");
