@@ -9,7 +9,8 @@ BASE = sys.argv[1]
 CMD = sys.argv[2]
 ARGS = sys.argv[3:]
 
-jar = http.cookiejar.MozillaCookieJar("/tmp/spvpn-e2e/cookies.txt")
+import os
+jar = http.cookiejar.MozillaCookieJar(os.environ.get("SPVPN_COOKIES", "/tmp/spvpn-e2e/cookies.txt"))
 try:
     jar.load(ignore_discard=True)
 except FileNotFoundError:

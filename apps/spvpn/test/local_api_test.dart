@@ -1,0 +1,101 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:spvpn/tunnel/local_api_tunnel.dart';
+import 'package:spvpn/tunnel/tunnel_api.dart';
+
+// A stand-in for core/localapi: checks the token and keeps a small state.
+Future<HttpServer> fakeService(String token) async {
+  var enrolled = false;
+  var up = false;
+  final srv = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  srv.listen((req) async {
+    final res = req.response..headers.contentType = ContentType.json;
+    if (req.headers.value('X-SPVPN-Token') != token) {
+      res.statusCode = 401;
+      res.write(jsonEncode({'error': 'bad or missing token'}));
+      await res.close();
+      return;
+    }
+    final body = await utf8.decoder.bind(req).join();
+    Object out = {'ok': true};
+    switch ('${req.method} ${req.uri.path}') {
+      case 'GET /status':
+        out = {
+          'running': up,
+          'enrolled': enrolled,
+          'version': '0.6.0',
+          'server': enrolled ? 'https://vpn.example.com' : '',
+          if (up) 'status': {'approved': true, 'overlay_ip': '100.64.0.7', 'peers': []},
+        };
+      case 'POST /login':
+        final j = jsonDecode(body) as Map;
+        if (j['authkey'] == '') {
+          res.statusCode = 400;
+          out = {'error': 'server and auth key are required'};
+        } else {
+          enrolled = up = true;
+          out = {'peer_id': 7, 'approved': true, 'message': 'approved'};
+        }
+      case 'POST /up':
+        up = true;
+      case 'POST /down':
+        up = false;
+      case 'POST /logout':
+        enrolled = up = false;
+      case 'GET /logs':
+        out = {'lines': ['a', 'b']};
+    }
+    res.write(jsonEncode(out));
+    await res.close();
+  });
+  return srv;
+}
+
+void main() {
+  late HttpServer srv;
+  late Directory dir;
+  late LocalApiTunnel api;
+
+  setUp(() async {
+    srv = await fakeService('tok');
+    dir = await Directory.systemTemp.createTemp('spvpn');
+    final tokenFile = File('${dir.path}/localapi.token')..writeAsStringSync('tok\n');
+    api = LocalApiTunnel(baseUrl: 'http://127.0.0.1:${srv.port}', tokenPath: tokenFile.path);
+  });
+
+  tearDown(() async {
+    await srv.close(force: true);
+    await dir.delete(recursive: true);
+  });
+
+  test('login, connect, status, logs, logout', () async {
+    expect(await api.isEnrolled(), isFalse);
+    expect(await api.version(), '0.6.0');
+    expect(() => api.login(server: 'x', authKey: ''), throwsA(isA<TunnelException>()));
+    expect(await api.login(server: 'https://vpn.example.com', authKey: 'spk_x'), 'approved');
+    expect(await api.server(), 'https://vpn.example.com');
+    var s = await api.status();
+    expect(s.connected, isTrue);
+    expect(s.overlayIp, '100.64.0.7');
+    await api.disconnect();
+    expect((await api.status()).running, isFalse);
+    expect(await api.connect(), isTrue);
+    expect(await api.logs(), 'a\nb');
+    await api.logout();
+    s = await api.status();
+    expect(s.running, isFalse);
+    expect(await api.isEnrolled(), isFalse);
+  });
+
+  test('no token file: clear error', () async {
+    final none = LocalApiTunnel(baseUrl: 'http://127.0.0.1:${srv.port}', tokenPath: '${dir.path}/missing');
+    expect(none.status(), throwsA(isA<TunnelException>().having((e) => e.message, 'message', contains('not running'))));
+  });
+
+  test('wrong token: error from the service', () async {
+    File(api.tokenPath).writeAsStringSync('bad');
+    expect(api.status(), throwsA(isA<TunnelException>().having((e) => e.message, 'message', contains('token'))));
+  });
+}

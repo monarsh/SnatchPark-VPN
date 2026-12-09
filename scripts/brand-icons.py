@@ -54,7 +54,17 @@ def main():
                        ((SIZE - side) // 2, (SIZE - side) // 2))
     fg.save(OUT / "icon-foreground.png", optimize=True)
     android_icons(clean, fg)
+    windows_icon(icon)
     print("brand files in", OUT)
+
+
+def windows_icon(rounded):
+    """Writes the Windows app icon (multi-size .ico) for the Flutter runner."""
+    ico = ROOT / "apps/spvpn/windows/runner/resources/app_icon.ico"
+    if not ico.parent.is_dir():
+        return
+    big = rounded.resize((256, 256), Image.LANCZOS)
+    big.save(ico, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
 
 
 def android_icons(square, fg):

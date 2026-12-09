@@ -94,6 +94,40 @@ jobs:
           path: dist/*.apk
           if-no-files-found: error
 
+  windows:
+    name: Windows (service, app, MSI)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Go vet and tests on Windows
+        shell: bash
+        run: |
+          go vet ./clients/windows/... ./core/localapi/...
+          go test ./core/localapi/...
+      - name: Build (spvpn.exe, Flutter app, MSI, zip)
+        shell: pwsh
+        run: ./packaging/windows/build.ps1
+      - name: Test (install the MSI, enroll, down/up, uninstall)
+        shell: pwsh
+        run: |
+          go build -o bin/spvpn-server.exe ./server/cmd/spvpn-server
+          $msi = (Get-ChildItem dist/*.msi).FullName
+          ./test/windows/run.ps1 -Msi $msi -Server bin/spvpn-server.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-windows
+          path: |
+            dist/*.msi
+            dist/*.zip
+          if-no-files-found: error
+
   openwrt:
     name: OpenWrt ${{ matrix.release }} package
     runs-on: ubuntu-latest
@@ -139,6 +173,7 @@ jobs:
       - run: make build
       - run: sudo BIN=$PWD/bin ./test/e2e/run.sh
       - run: sudo BIN=$PWD/bin ./test/mobile/run.sh
+      - run: sudo BIN=$PWD/bin ./test/localapi/run.sh
 
   ui:
     name: Web UI smoke test

@@ -1,14 +1,22 @@
 // SnatchPark VPN peer app. The GUI follows the web UI theme.
-// The tunnel runs in the Go core through the "spvpn/tunnel" channel.
+// Android: the Go core through the "spvpn/tunnel" channel.
+// Windows: the SnatchPark VPN service through its local API.
+import 'dart:io' show Platform;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/home_shell.dart';
 import 'screens/sign_in.dart';
 import 'theme/sp_theme.dart';
+import 'tunnel/local_api_tunnel.dart';
 import 'tunnel/tunnel_api.dart';
 import 'tunnel/tunnel_controller.dart';
 
-void main() => runApp(SpApp(api: ChannelTunnel()));
+void main() => runApp(SpApp(api: tunnelForPlatform()));
+
+/// Android: the Go core in the app (platform channel).
+/// Windows: the SnatchPark VPN service (local API).
+TunnelApi tunnelForPlatform() => Platform.isWindows ? LocalApiTunnel() : ChannelTunnel();
 
 class SpApp extends StatefulWidget {
   const SpApp({super.key, required this.api, this.pollEvery = const Duration(seconds: 1)});

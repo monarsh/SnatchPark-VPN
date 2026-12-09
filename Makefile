@@ -9,6 +9,7 @@ build:
 	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/spvpn-server ./server/cmd/spvpn-server
 	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/spvpn ./clients/linux/cmd/spvpn
 	$(GO) build -trimpath -o bin/mobilepeer ./test/mobile/mobilepeer
+	$(GO) build -trimpath -o bin/lapeer ./test/localapi/lapeer
 
 test:
 	go vet ./...

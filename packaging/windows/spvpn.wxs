@@ -1,0 +1,60 @@
+<!--
+  SnatchPark VPN for Windows (WiX v5). Build: packaging/windows/build.ps1.
+  Installs the Flutter app (SnatchParkVPN.exe), the service (spvpn.exe,
+  service "SnatchParkVPN", local API on 127.0.0.1:41112) and wintun.dll.
+  Keep the UpgradeCode: MSI upgrades find the old version with it.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:fw="http://wixtoolset.org/schemas/v4/wxs/firewall">
+  <Package Name="SnatchPark VPN" Manufacturer="SnatchPark" Version="$(Version)"
+           UpgradeCode="902dae1a-c1ad-4678-8c6b-1e32ee63b7fe" Scope="perMachine" Compressed="yes">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of SnatchPark VPN is installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="AppIcon" SourceFile="$(IconFile)" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/monarsh/snatchpark-vpn" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="SnatchPark VPN" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <!-- Flutter app: exe, DLLs, data\ (all files of the Release folder). -->
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Files Include="$(AppDir)\**" />
+    </ComponentGroup>
+
+    <Component Id="ServiceExe" Directory="INSTALLFOLDER">
+      <File Id="SpvpnExe" Source="$(BinDir)\spvpn.exe" KeyPath="yes">
+        <!-- Peers answer each other on UDP 41641 (direct paths). -->
+        <fw:FirewallException Id="SpvpnUdp" Name="SnatchPark VPN (UDP 41641)"
+                              Protocol="udp" Port="41641" Scope="any" Profile="all" />
+      </File>
+      <ServiceInstall Name="SnatchParkVPN" DisplayName="SnatchPark VPN"
+                      Description="SnatchPark VPN tunnel and local API"
+                      Type="ownProcess" Start="auto" ErrorControl="normal"
+                      Account="LocalSystem" Arguments="service" Vital="yes" />
+      <ServiceControl Id="SnatchParkVPNControl" Name="SnatchParkVPN"
+                      Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+    </Component>
+
+    <Component Id="Wintun" Directory="INSTALLFOLDER">
+      <File Id="WintunDll" Source="$(BinDir)\wintun.dll" KeyPath="yes" />
+      <File Id="WintunLicense" Source="$(BinDir)\wintun-LICENSE.txt" />
+    </Component>
+
+    <Component Id="StartMenu" Directory="ProgramMenuFolder">
+      <Shortcut Id="AppShortcut" Name="SnatchPark VPN" Description="SnatchPark VPN"
+                Target="[INSTALLFOLDER]SnatchParkVPN.exe" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon" />
+      <RegistryValue Root="HKLM" Key="Software\SnatchPark\VPN" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+
+    <Feature Id="Main" Title="SnatchPark VPN" Level="1">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="ServiceExe" />
+      <ComponentRef Id="Wintun" />
+      <ComponentRef Id="StartMenu" />
+    </Feature>
+  </Package>
+</Wix>
