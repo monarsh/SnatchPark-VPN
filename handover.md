@@ -34,7 +34,7 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   Put no model names in code, commits or docs.
 - **Secrets:** never commit keys, passwords or a real `server.yaml`.
 
-## Current version: 0.2.2
+## Current version: 0.2.3
 
 Phase 1 is done: server, web UI, peer core, Linux peer, packages, Docker
 image, CI and release workflows. v0.2.0 adds:
@@ -46,6 +46,10 @@ image, CI and release workflows. v0.2.0 adds:
   (run from a local machine with `user@server`); `scripts/remote.sh` runs
   on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
 - **Release workflow** creates the tag from `VERSION`.
+- v0.2.3 adds the Flutter app brand files: `apps/spvpn/assets/brand/`
+  (made by `scripts/brand-icons.py` from the web logo) and
+  `apps/spvpn/flutter_launcher_icons.yaml`. The app must use the same logo
+  and icon as the web UI. CI checks the copies.
 - v0.2.2 changes the plan: peer apps use Flutter (see "Next phases").
 - v0.2.1 fixes the release job (download only `linux-*` artifacts).
   v0.2.0 built, but its release step failed, so it has no GitHub release.
@@ -166,6 +170,9 @@ clients/openwrt/    Go .ipk + LuCI (no Flutter)
   `clients/linux/cmd/spvpn/main.go` into a shared package. Add
   `POST /login`, `/up`, `/down`. Linux uses the unix socket. Windows uses
   `127.0.0.1` with a token file in `%ProgramData%`.
+- **Logo and icon:** same as the web UI. Use `assets/brand/snatchpark-logo.png`
+  in the app and run `dart run flutter_launcher_icons` for the platform icons.
+  Use brand yellow `#FFD203` and the dark theme of the web UI.
 - **Apple:** the Network Extension needs signing to run. The release has
   unsigned builds; the owner signs them before install.
 - **CI:** `ci.yml` adds `flutter analyze` and `flutter test`

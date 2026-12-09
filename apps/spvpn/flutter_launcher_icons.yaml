@@ -1,0 +1,21 @@
+# App icons for the Flutter app (package flutter_launcher_icons).
+# Same logo as the web UI: server/web/img/snatchpark-icon.png.
+# Make the brand files with: python3 scripts/brand-icons.py
+# Then, in apps/spvpn: dart run flutter_launcher_icons
+flutter_launcher_icons:
+  image_path: assets/brand/icon-square.png
+  android: true
+  min_sdk_android: 24
+  adaptive_icon_background: "#FFD203"
+  adaptive_icon_foreground: assets/brand/icon-foreground.png
+  ios: true
+  remove_alpha_ios: true
+  macos:
+    generate: true
+    image_path: assets/brand/icon-rounded.png
+  windows:
+    generate: true
+    image_path: assets/brand/icon-rounded.png
+    icon_size: 256
+  web:
+    generate: false

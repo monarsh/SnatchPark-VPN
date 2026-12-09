@@ -53,7 +53,7 @@ Server, deployed from your machine over SSH (needs Go, ssh and sudo on the serve
 Server, from the package (Debian/Ubuntu):
 
 ```bash
-sudo apt install ./spvpn-server_0.2.2_amd64.deb
+sudo apt install ./spvpn-server_0.2.3_amd64.deb
 sudo nano /etc/spvpn/server.yaml        # set turn_public_ip
 sudo systemctl enable --now spvpn-server
 ```
@@ -68,7 +68,7 @@ Docker: `docker compose -f deploy/docker-compose.yml up -d` (image
 Peer (Linux):
 
 ```bash
-sudo apt install ./spvpn_0.2.2_amd64.deb
+sudo apt install ./spvpn_0.2.3_amd64.deb
 sudo spvpn login --server https://SERVER --authkey spk_...
 sudo systemctl enable --now spvpn
 spvpn status

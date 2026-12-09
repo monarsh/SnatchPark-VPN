@@ -13,6 +13,19 @@ tests, commit and push to `main`. The `VERSION` change on `main` starts
 `.github/workflows/release.yml`. It creates tag `vX.Y.Z`, builds the files and
 publishes the GitHub release with this section as its notes.
 
+## v0.2.3 — 2026-12-09
+
+The Flutter app uses the web UI logo and icon.
+
+### App brand files (`apps/spvpn/assets/brand/`)
+- `scripts/brand-icons.py` makes the app logo and icons from
+  `server/web/img/snatchpark-logo.png` and `snatchpark-icon.png`.
+- Icons: square 1024 px for iOS and Android, adaptive foreground for Android
+  (background `#FFD203`), rounded 1024 px for macOS, Windows and Linux.
+- `apps/spvpn/flutter_launcher_icons.yaml` makes the platform icons when the
+  Flutter app is built (v0.4.0).
+- CI checks that the app logo and icon are the same files as the web UI ones.
+
 ## v0.2.2 — 2026-12-09
 
 Plan change: peer apps use Flutter. No code change.
