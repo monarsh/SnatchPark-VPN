@@ -14,8 +14,10 @@ peers, sites and local subnets.
 | Peer core | `core/` | WireGuard (wireguard-go), NAT traversal (`magicsock`, `disco`), packet filter, site NAT |
 | Linux peer | `clients/linux/` | `spvpn` CLI and daemon: .deb (Debian, Ubuntu, Mint), AppImage, tar.gz |
 
-Planned clients (see `handover.md`): OpenWrt + LuCI, Windows, Android (phone,
-tablet, car head unit on Android 7, universal APK), macOS, iOS.
+Planned peer apps (see `handover.md`): one Flutter app for Android (phone,
+tablet, car head unit on Android 7, universal APK), iOS, macOS, Windows and a
+Linux GUI. The tunnel runs in the Go core with a thin native part per OS.
+OpenWrt gets a Go package with a LuCI page.
 
 ## How it works
 
@@ -51,7 +53,7 @@ Server, deployed from your machine over SSH (needs Go, ssh and sudo on the serve
 Server, from the package (Debian/Ubuntu):
 
 ```bash
-sudo apt install ./spvpn-server_0.2.1_amd64.deb
+sudo apt install ./spvpn-server_0.2.2_amd64.deb
 sudo nano /etc/spvpn/server.yaml        # set turn_public_ip
 sudo systemctl enable --now spvpn-server
 ```
@@ -66,7 +68,7 @@ Docker: `docker compose -f deploy/docker-compose.yml up -d` (image
 Peer (Linux):
 
 ```bash
-sudo apt install ./spvpn_0.2.1_amd64.deb
+sudo apt install ./spvpn_0.2.2_amd64.deb
 sudo spvpn login --server https://SERVER --authkey spk_...
 sudo systemctl enable --now spvpn
 spvpn status

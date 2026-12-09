@@ -13,6 +13,18 @@ tests, commit and push to `main`. The `VERSION` change on `main` starts
 `.github/workflows/release.yml`. It creates tag `vX.Y.Z`, builds the files and
 publishes the GitHub release with this section as its notes.
 
+## v0.2.2 — 2026-12-09
+
+Plan change: peer apps use Flutter. No code change.
+
+### Plan
+- One Flutter app gives the peer screens on Android, iOS, macOS, Windows and
+  Linux. The VPN tunnel stays in the Go core, with a thin native part per OS
+  (Android `VpnService`, Apple Network Extension, Windows service).
+- OpenWrt stays a Go package with a LuCI page.
+- New order: v0.3.0 OpenWrt, v0.4.0 Flutter + Android, v0.5.0 Windows,
+  v0.6.0 iOS + macOS, v0.7.0 Flutter Linux GUI, v1.0.0 hardening.
+
 ## v0.2.1 — 2026-12-09
 
 Fix: the release job failed to download the build files.

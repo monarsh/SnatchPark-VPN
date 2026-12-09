@@ -34,7 +34,7 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   Put no model names in code, commits or docs.
 - **Secrets:** never commit keys, passwords or a real `server.yaml`.
 
-## Current version: 0.2.1
+## Current version: 0.2.2
 
 Phase 1 is done: server, web UI, peer core, Linux peer, packages, Docker
 image, CI and release workflows. v0.2.0 adds:
@@ -46,6 +46,7 @@ image, CI and release workflows. v0.2.0 adds:
   (run from a local machine with `user@server`); `scripts/remote.sh` runs
   on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
 - **Release workflow** creates the tag from `VERSION`.
+- v0.2.2 changes the plan: peer apps use Flutter (see "Next phases").
 - v0.2.1 fixes the release job (download only `linux-*` artifacts).
   v0.2.0 built, but its release step failed, so it has no GitHub release.
 - v0.1.0 has no tag and no GitHub release (the tag push failed). Run the
@@ -128,16 +129,46 @@ UI: start a server with a fresh DB, then
 5. DNS names for peers (MagicDNS-like) are not done.
 6. The reachability matrix ignores ports (shows "any protocol").
 
-## Next phases (plan)
+## Next phases (plan, changed in v0.2.2: peer apps use Flutter)
+
+One Flutter app gives the peer screens on Android, iOS, macOS, Windows and
+Linux. The VPN tunnel stays in the Go core. Each OS has a thin native part,
+because Flutter cannot run inside the OS tunnel process. OpenWrt stays Go + LuCI.
 
 | Version | Content |
 |---|---|
 | v0.3.0 | OpenWrt: `.ipk` for x86_64, aarch64, arm_cortex-a7, mipsel_24kc + `luci-app-snatchpark` (enroll, status, site router) |
-| v0.4.0 | Windows: service + tray, wintun, MSI (WiX) on `windows-latest` |
-| v0.5.0 | Android: Kotlin app, `VpnService`, core via gomobile `.aar`, minSdk 24 (Android 7 car head units), phone/tablet/car layouts, per-ABI and universal APK |
-| v0.6.0 | macOS + iOS: Swift app, NetworkExtension packet tunnel, gomobile xcframework, unsigned builds on `macos-latest` |
+| v0.4.0 | Flutter app (`apps/spvpn`) + `core/mobile` + Android: Kotlin `VpnService`, `.aar`, minSdk 24 (Android 7 car head units), phone/tablet/car layouts in one app, per-ABI and universal APK |
+| v0.5.0 | `core/localapi` + Windows: Go service with wintun, Flutter Windows app (UI + tray), MSI (WiX) on `windows-latest` |
+| v0.6.0 | iOS + macOS: Flutter app + Swift `NEPacketTunnelProvider` + Go xcframework, unsigned builds on `macos-latest` |
+| v0.7.0 | Flutter Linux GUI: optional package `spvpn-gui` (.deb, AppImage) on top of the `spvpn` daemon |
 | v1.0.0 | Hardening, admin TOTP, key expiry, docs |
 
-For mobile and desktop clients, add a `core/mobile` package with a gomobile
-API: `Start(stateJSON, tunFD)`, `Status()`, `Stop()`, and pass a socket
-protect callback in `engine.Config.ListenPacket`.
+### Flutter design
+
+```
+apps/spvpn/         Flutter app: sign-in, status, peers, settings; adaptive layouts
+  android/ ios/ macos/ windows/ linux/   native tunnel parts
+core/mobile/        gomobile API for Android, iOS, macOS
+core/localapi/      local JSON API for the Linux daemon and the Windows service
+clients/windows/    Go Windows service (wintun) + MSI
+clients/openwrt/    Go .ipk + LuCI (no Flutter)
+```
+
+- **Bridge:** Flutter uses MethodChannel `spvpn/tunnel`: `login(server,
+  authkey)`, `connect()`, `disconnect()`, `status()` (JSON of
+  `engine.Status`), and an EventChannel for status changes.
+- **core/mobile:** `Login`, `Start(stateDir, tunFD, protector)`,
+  `Status() string`, `Stop()`. It uses `engine.New` with `engine.Config`:
+  `TUN` from the fd, `ListenPacket` calls `protector.Protect(fd)`, and
+  `Router` rebuilds the OS tunnel when routes change.
+- **core/localapi:** move `serveStatus`/`status` from
+  `clients/linux/cmd/spvpn/main.go` into a shared package. Add
+  `POST /login`, `/up`, `/down`. Linux uses the unix socket. Windows uses
+  `127.0.0.1` with a token file in `%ProgramData%`.
+- **Apple:** the Network Extension needs signing to run. The release has
+  unsigned builds; the owner signs them before install.
+- **CI:** `ci.yml` adds `flutter analyze` and `flutter test`
+  (`subosito/flutter-action`). `release.yml` adds Android on `ubuntu-latest`
+  (Java 17, Android SDK, gomobile), Windows on `windows-latest`, Apple on
+  `macos-latest`.
