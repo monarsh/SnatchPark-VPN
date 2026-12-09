@@ -58,8 +58,25 @@ jobs:
         with:
           go-version-file: go.mod
       - run: make build
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Playwright
+        working-directory: test/openwrt
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: /opt/pw
+        run: |
+          npm init -y >/dev/null
+          npm install playwright@1
+          sudo env "PATH=$PATH" PLAYWRIGHT_BROWSERS_PATH=/opt/pw npx playwright install --with-deps chromium
       - run: ONLY_ARCH=x86_64 ./packaging/openwrt/build.sh
-      - run: sudo ./test/openwrt/run.sh ${{ matrix.release }}
+      - run: sudo env "PATH=$PATH" PLAYWRIGHT_BROWSERS_PATH=/opt/pw LUCI_TEST=1 ./test/openwrt/run.sh ${{ matrix.release }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: openwrt-${{ matrix.release }}-screenshots
+          path: /tmp/spvpn-owrt/shots
+          if-no-files-found: ignore
 
   e2e:
     name: End-to-end (network namespaces)

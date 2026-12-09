@@ -7,3 +7,5 @@
 config.yaml
 !deploy/config.example.yaml
 /build/
+/test/openwrt/node_modules/
+/test/openwrt/package*.json

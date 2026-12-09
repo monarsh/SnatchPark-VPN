@@ -4,6 +4,7 @@
 #   sudo ./test/openwrt/run.sh 24.10    (.ipk with opkg)
 #   sudo ./test/openwrt/run.sh 25.12    (.apk with apk)
 #
+# Set LUCI_TEST=1 to also open the LuCI pages with Playwright (node).
 # Needs: docker, python3, curl, bin/ from "make build", and the packages from
 # "ONLY_ARCH=x86_64 ./packaging/openwrt/build.sh" in dist/openwrt.
 # The test runs the server and one peer on this host, boots OpenWrt (procd,
@@ -51,12 +52,12 @@ cleanup
 docker network create --subnet 172.30.0.0/24 --gateway "$GW" "$NET" >/dev/null || die "docker network"
 
 if [ "$REL" = 24.10 ]; then
-	PREP='mkdir -p /var/lock /var/run && opkg update && opkg install luci-base rpcd ip-full kmod-tun nftables'
+	PREP='mkdir -p /var/lock /var/run && opkg update && opkg install luci rpcd ip-full kmod-tun nftables'
 	INSTALL='opkg install /pkgs/snatchpark_*_x86_64.ipk /pkgs/luci-app-snatchpark_*_all.ipk'
 else
 	echo "==> build .apk packages with apk mkpkg"
 	docker run --rm -v "$PKGS:/w" -v "$ROOT/packaging/openwrt:/s:ro" alpine:3.23 sh /s/build-apk.sh /w || die "apk mkpkg"
-	PREP='mkdir -p /var/lock /var/run && apk update && apk add luci-base rpcd ip-full kmod-tun nftables'
+	PREP='mkdir -p /var/lock /var/run && apk update && apk add luci rpcd ip-full kmod-tun nftables'
 	INSTALL='apk add --allow-untrusted /pkgs/snatchpark-*-x86_64.apk /pkgs/luci-app-snatchpark-*-noarch.apk'
 fi
 
@@ -139,6 +140,12 @@ X ping -c 3 -W 2 "$HOVL" >/dev/null && ok "router pings host ($HOVL)" || bad "ro
 XS 'fw4 print' > "$W/fw4.nft" 2>&1
 grep -q 'iifname "spvpn0"' "$W/fw4.nft" && grep -q 'Allow-SnatchPark-UDP' "$W/fw4.nft" \
 	&& ok "fw4 rules: zone spvpn0 and WAN UDP rule" || { grep -n spvpn "$W/fw4.nft" | head; bad "fw4 rules for spvpn0 missing"; }
+
+if [ -n "${LUCI_TEST:-}" ]; then
+	echo "==> LuCI pages in a browser (screenshots in $W/shots)"
+	mkdir -p "$W/shots"
+	node "$ROOT/test/openwrt/luci.mjs" "http://$IP" "$W/shots" && ok "LuCI status and settings pages" || bad "LuCI pages"
+fi
 
 echo "==> log out"
 X ubus call snatchpark logout >/dev/null
