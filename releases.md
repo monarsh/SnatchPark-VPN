@@ -37,6 +37,11 @@ New platform: Android. The peer app is a Flutter GUI app.
   interface (Protect, Configure, Log) for the OS part.
 - New `engine.Enroll`, shared by the Linux CLI and the mobile core.
 
+### Docs
+- New user manual `docs/manual.md`: install the server, make auth keys,
+  enroll peers (Linux, Android, OpenWrt), approve, add rules, check the
+  path, connect a site LAN, and fix problems.
+
 ### Tests
 - `test/mobile/run.sh`: the mobile core in a network namespace connects to a
   Linux peer. It checks the direct path and pings both ways.

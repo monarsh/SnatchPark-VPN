@@ -5,6 +5,9 @@ A peer-to-peer mesh VPN. Peers connect directly with WireGuard through NAT
 the TURN relay on the server. Admins decide in a web UI which peers reach which
 peers, sites and local subnets.
 
+**User manual:** [docs/manual.md](docs/manual.md) — from server install and new
+peers to a working peer connection.
+
 ## Parts
 
 | Part | Path | What it does |

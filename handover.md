@@ -46,6 +46,8 @@ image, CI and release workflows. v0.2.0 adds:
   (run from a local machine with `user@server`); `scripts/remote.sh` runs
   on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
 - **Release workflow** creates the tag from `VERSION`.
+- `docs/manual.md`: user manual (server to peer connection). Update it when
+  a web UI label, CLI command or install step changes.
 - v0.5.0: Android. See "Android" below. The Flutter app now has the real
   screens (`apps/spvpn/lib/screens/`) and the style preview is gone.
 - v0.4.3: shared machines. `clientIP` (`server/internal/api/server.go`)
@@ -171,7 +173,8 @@ image, CI and release workflows. v0.2.0 adds:
   returns false when refused), `disconnect`, `status`, `logs`.
 - Build: CI job "Android APK" runs `gomobile init`, `make android-core`
   (NDK 27 on the runner), then `flutter build apk`
-  (split per ABI and universal). versionCode = MAJOR*10000+MINOR*100+PATCH.
+  (split per ABI and universal). `-checklinkname=0` is needed: pion uses
+  `wlynxg/anet`, which links to `net.zoneCache` on Android. versionCode = MAJOR*10000+MINOR*100+PATCH.
   Artifact `pkg-android` goes into the release.
 - Launcher icons: `python3 scripts/brand-icons.py` also writes the Android
   `mipmap-*` icons and the adaptive icon.

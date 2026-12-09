@@ -41,9 +41,10 @@ clean:
 	rm -rf bin build $(DIST)
 
 # Go core for Android (needs gomobile, the Android SDK and NDK).
+# -checklinkname=0: pion uses wlynxg/anet, which links to net.zoneCache on Android.
 android-core:
 	mkdir -p apps/spvpn/android/app/libs
 	gomobile bind -v -target=android/arm,android/arm64,android/amd64 -androidapi 24 \
 		-javapkg com.snatchpark.core -trimpath \
-		-ldflags "-s -w -X github.com/monarsh/snatchpark-vpn/core/mobile.version=$(VERSION)" \
+		-ldflags "-checklinkname=0 -s -w -X github.com/monarsh/snatchpark-vpn/core/mobile.version=$(VERSION)" \
 		-o apps/spvpn/android/app/libs/spvpncore.aar ./core/mobile
