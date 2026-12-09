@@ -13,6 +13,18 @@ tests, commit and push to `main`. The `VERSION` change on `main` starts
 `.github/workflows/release.yml`. It creates tag `vX.Y.Z`, builds the files and
 publishes the GitHub release with this section as its notes.
 
+## v0.3.1 — 2026-12-09
+
+Fix: `deploy.sh` failed on a machine without Go.
+
+### Deploy scripts
+- `deploy.sh` downloads the server binary of release `vVERSION` from GitHub
+  when Go is not installed (amd64, arm64). `--download` forces this.
+- A target of `127.0.0.1` or `localhost` no longer sets the TURN relay to a
+  loopback address. The script uses the server's own LAN address and tells
+  you to use `--public-ip` for peers outside the network.
+- All scripts use one SSH connection, so SSH asks for the password once.
+
 ## v0.3.0 — 2026-12-09
 
 OpenWrt peer with a LuCI app.

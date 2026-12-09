@@ -34,7 +34,7 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   Put no model names in code, commits or docs.
 - **Secrets:** never commit keys, passwords or a real `server.yaml`.
 
-## Current version: 0.3.0
+## Current version: 0.3.1
 
 Phase 1 is done: server, web UI, peer core, Linux peer, packages, Docker
 image, CI and release workflows. v0.2.0 adds:
@@ -46,6 +46,11 @@ image, CI and release workflows. v0.2.0 adds:
   (run from a local machine with `user@server`); `scripts/remote.sh` runs
   on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
 - **Release workflow** creates the tag from `VERSION`.
+- v0.3.1: `deploy.sh` works without Go (downloads the release binary),
+  replaces a loopback TURN address with the server's LAN address, and all
+  scripts share one SSH connection (`scripts/lib.sh`, ControlMaster).
+  Tested here with stand-in ssh/scp commands; `remote.sh install` still
+  needs a test on a real server with systemd.
 - v0.3.0 adds OpenWrt: `snatchpark` (Go daemon, procd service, UCI config,
   firewall zone) and `luci-app-snatchpark` (rpcd plugin + Status/Settings
   views). `.ipk` for OpenWrt 24.10, `.apk` for OpenWrt 25.12, 10 targets.
@@ -139,7 +144,9 @@ image, CI and release workflows. v0.2.0 adds:
 Files on the server: `/usr/local/bin/spvpn-server`,
 `/etc/systemd/system/spvpn-server.service`, `/etc/spvpn/server.yaml`,
 `/var/lib/spvpn-server/` (database), backups in `/var/backups/spvpn-*`.
-The scripts were checked with `bash -n` only; this container has no sshd.
+Without Go, `deploy.sh` downloads `spvpn-server_VERSION_linux_ARCH.tar.gz`
+from the GitHub release, so `VERSION` must be a released version.
+The remote part (`remote.sh`) is not tested on a real server yet.
 
 ### How to test
 

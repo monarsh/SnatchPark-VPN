@@ -43,7 +43,8 @@ has a "Find address" button that gives the mapped address of a LAN host.
 
 ## Quick start
 
-Server, deployed from your machine over SSH (needs Go, ssh and sudo on the server):
+Server, deployed from your machine over SSH (needs ssh, sudo on the server,
+and Go or curl; without Go the script downloads the release binary):
 
 ```bash
 ./scripts/deploy.sh user@server            # install or upgrade
@@ -54,7 +55,7 @@ Server, deployed from your machine over SSH (needs Go, ssh and sudo on the serve
 Server, from the package (Debian/Ubuntu):
 
 ```bash
-sudo apt install ./spvpn-server_0.3.0_amd64.deb
+sudo apt install ./spvpn-server_0.3.1_amd64.deb
 sudo nano /etc/spvpn/server.yaml        # set turn_public_ip
 sudo systemctl enable --now spvpn-server
 ```
@@ -69,7 +70,7 @@ Docker: `docker compose -f deploy/docker-compose.yml up -d` (image
 Peer (Linux):
 
 ```bash
-sudo apt install ./spvpn_0.3.0_amd64.deb
+sudo apt install ./spvpn_0.3.1_amd64.deb
 sudo spvpn login --server https://SERVER --authkey spk_...
 sudo systemctl enable --now spvpn
 spvpn status

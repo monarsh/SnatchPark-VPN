@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # Deploys (installs or upgrades) the SnatchPark VPN server from this machine.
 #
-#   ./scripts/deploy.sh user@server [--public-ip IP] [--host NAME]
+#   ./scripts/deploy.sh user@server [--public-ip IP] [--host NAME] [--download]
 #
-# Builds spvpn-server for the server's CPU, copies it with the systemd unit
+# Gets spvpn-server for the server's CPU, copies it with the systemd unit
 # and the example config, and starts the service. An upgrade keeps the config
-# and the database. Needs: go, ssh, scp. The user needs sudo on the server.
-#   --public-ip IP  public IP for the TURN relay (default: the server address)
+# and the database. Needs: ssh, scp, and Go or curl. The user needs sudo on
+# the server.
+#   --public-ip IP  public IP for the TURN relay (default: the server address;
+#                   for 127.0.0.1 or localhost: the server's own LAN address)
 #   --host NAME     host name peers use for STUN/TURN (optional)
+#   --download      use the release binary even when Go is installed
+# Without Go, the script downloads the binary of release vVERSION from GitHub
+# (amd64 and arm64).
 # Env SSH_OPTS adds ssh/scp options, for example SSH_OPTS="-p 2222 -i key".
 source "$(dirname "$0")/lib.sh"
 
@@ -16,10 +21,12 @@ need_target
 shift
 PUBLIC_IP=""
 HOST=""
+DOWNLOAD=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --public-ip) PUBLIC_IP=$2; shift 2 ;;
     --host) HOST=$2; shift 2 ;;
+    --download) DOWNLOAD=1; shift ;;
     *) die "unknown option $1" ;;
   esac
 done
@@ -30,32 +37,53 @@ if [ -z "$PUBLIC_IP" ]; then
     PUBLIC_IP=$SERVER
   else
     PUBLIC_IP=$(getent ahostsv4 "$SERVER" 2>/dev/null | awk 'NR==1{print $1}' || true)
-    [ -n "$HOST" ] || HOST=$SERVER
+    [ -n "$HOST" ] || [ "$SERVER" = localhost ] || HOST=$SERVER
   fi
 fi
 [ -n "$PUBLIC_IP" ] || die "cannot find the public IP of $SERVER: use --public-ip"
 
-echo "==> Server CPU"
-case "$(rssh uname -m)" in
+echo "==> Server CPU and address"
+UNAME=$(rssh uname -m)
+case "$UNAME" in
   x86_64) ARCH=amd64 ;;
   aarch64|arm64) ARCH=arm64 ;;
   armv7l) ARCH=arm ;;
-  *) die "unsupported CPU $(rssh uname -m)" ;;
+  *) die "unsupported CPU $UNAME" ;;
 esac
+# Peers cannot use 127.0.0.1 for STUN/TURN: use the server's own address.
+if [[ $PUBLIC_IP == 127.* ]]; then
+  LAN_IP=$(rssh "ip -4 route get 1.1.1.1 2>/dev/null" | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}' | head -n 1)
+  [ -n "$LAN_IP" ] || die "cannot find the server address: use --public-ip"
+  echo "    $PUBLIC_IP is a loopback address: the TURN relay uses $LAN_IP."
+  echo "    Peers outside this network need --public-ip PUBLIC_IP (and port forwarding)."
+  PUBLIC_IP=$LAN_IP
+fi
 VERSION=$(cat "$ROOT/VERSION")
 echo "    $ARCH, version $VERSION, public IP $PUBLIC_IP"
 
-echo "==> Build spvpn-server"
 BUILD=$(mktemp -d)
-trap 'rm -rf "$BUILD"' EXIT
-(cd "$ROOT" && CGO_ENABLED=0 GOOS=linux GOARCH=$ARCH go build -trimpath \
-  -ldflags "-s -w -X main.version=$VERSION" -o "$BUILD/spvpn-server" ./server/cmd/spvpn-server)
+TMP_DIRS+=("$BUILD")
+if [ $DOWNLOAD = 0 ] && command -v go >/dev/null 2>&1; then
+  echo "==> Build spvpn-server (Go $(go env GOVERSION))"
+  (cd "$ROOT" && CGO_ENABLED=0 GOOS=linux GOARCH=$ARCH go build -trimpath \
+    -ldflags "-s -w -X main.version=$VERSION" -o "$BUILD/spvpn-server" ./server/cmd/spvpn-server)
+else
+  [ $DOWNLOAD = 1 ] || echo "    Go is not installed: the script downloads the release binary."
+  case "$ARCH" in amd64|arm64) ;; *) die "no release binary for $ARCH: install Go 1.26 or newer" ;; esac
+  command -v curl >/dev/null 2>&1 || die "install curl (or Go 1.26 or newer)"
+  FILE="spvpn-server_${VERSION}_linux_${ARCH}.tar.gz"
+  URL="$REPO_URL/releases/download/v$VERSION/$FILE"
+  echo "==> Download $URL"
+  curl -fsSL -o "$BUILD/$FILE" "$URL" \
+    || die "download failed. Run 'git pull' to get a released VERSION, or install Go 1.26 or newer."
+  tar -xzf "$BUILD/$FILE" -C "$BUILD" spvpn-server
+  rm -f "$BUILD/$FILE"
+fi
 cp "$ROOT/packaging/spvpn-server.service" "$ROOT/deploy/config.example.yaml" "$ROOT/scripts/remote.sh" "$BUILD/"
 
 echo "==> Copy to $TARGET:$REMOTE_DIR"
 rssh "rm -rf $REMOTE_DIR && mkdir -p $REMOTE_DIR"
-# shellcheck disable=SC2086
-scp -q $SSH_OPTS "$BUILD"/* "$TARGET:$REMOTE_DIR/"
+rscp "$BUILD"/* "$TARGET:$REMOTE_DIR/"
 
 echo "==> Install (sudo)"
 rssh_t "sudo bash $REMOTE_DIR/remote.sh install '$PUBLIC_IP' '$HOST'"
