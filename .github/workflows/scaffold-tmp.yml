@@ -1,0 +1,27 @@
+name: Scaffold (temporary)
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/scaffold-tmp.yml"]
+jobs:
+  apple:
+    runs-on: macos-latest
+    steps:
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: |
+          flutter --version
+          xcodebuild -version
+          sw_vers
+          gem list xcodeproj || true
+          ruby --version
+          flutter create --platforms=ios,macos --org com.snatchpark --project-name spvpn /tmp/tpl
+          cd /tmp/tpl && find ios macos -type f | sort
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apple-template
+          path: |
+            /tmp/tpl/ios
+            /tmp/tpl/macos
+          include-hidden-files: true
