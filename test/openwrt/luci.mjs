@@ -27,14 +27,14 @@ try {
   await step("status page", async () => {
     await page.goto(base + "/cgi-bin/luci/admin/vpn/snatchpark/status");
     await page.getByRole("heading", { name: "SnatchPark VPN" }).waitFor({ timeout: 20000 });
-    await page.getByText("This router").waitFor({ timeout: 20000 });
+    await page.getByRole("heading", { name: "This router", exact: true }).waitFor({ timeout: 20000 });
     await page.getByRole("cell", { name: "hostpeer" }).waitFor({ timeout: 20000 });
     await shot("luci-status");
   });
   await step("settings page", async () => {
     await page.goto(base + "/cgi-bin/luci/admin/vpn/snatchpark/settings");
-    await page.getByText("SnatchPark VPN settings").waitFor({ timeout: 20000 });
-    await page.getByText("UDP port").waitFor({ timeout: 20000 });
+    await page.getByRole("heading", { name: "SnatchPark VPN settings" }).waitFor({ timeout: 20000 });
+    await page.getByText("UDP port", { exact: true }).first().waitFor({ timeout: 20000 });
     await shot("luci-settings");
   });
   if (errors.length) throw new Error("page errors: " + errors.join(" | "));
