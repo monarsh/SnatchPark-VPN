@@ -6,7 +6,7 @@
 # Output in OUT (default dist/openwrt):
 #   snatchpark_<ver>-r1_<arch>.ipk       OpenWrt 24.10 and older (opkg)
 #   luci-app-snatchpark_<ver>-r1_all.ipk
-#   stage/<pkg>-<arch>/ and stage/<pkg>-<arch>.meta   input for build-apk.sh
+#   stage/<pkg>-<arch>/ and stage/<pkg>-<arch>.meta   input for build-apk.sh (.apk)
 #     (OpenWrt 25.12 and newer use apk; build-apk.sh runs in an OpenWrt image)
 # Needs: go, GNU tar, gzip.
 set -euo pipefail

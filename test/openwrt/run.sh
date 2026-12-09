@@ -57,7 +57,7 @@ else
 	echo "==> build .apk packages with apk mkpkg"
 	docker run --rm -v "$PKGS:/w" -v "$ROOT/packaging/openwrt:/s:ro" alpine:3.23 sh /s/build-apk.sh /w || die "apk mkpkg"
 	PREP='mkdir -p /var/lock /var/run && apk update && apk add luci-base rpcd ip-full kmod-tun nftables'
-	INSTALL='apk add --allow-untrusted /pkgs/snatchpark-*-x86_64.apk /pkgs/luci-app-snatchpark-*-all.apk'
+	INSTALL='apk add --allow-untrusted /pkgs/snatchpark-*-x86_64.apk /pkgs/luci-app-snatchpark-*-noarch.apk'
 fi
 
 echo "==> OpenWrt $REL: install dependencies from the OpenWrt feeds"
@@ -135,7 +135,10 @@ done
 [ "$PATHV" = direct ] && ok "host -> router direct path" || bad "host -> router path is $PATHV"
 ping -c 3 -W 2 "$OVL" >/dev/null && ok "host pings router ($OVL)" || bad "host -> router ping"
 X ping -c 3 -W 2 "$HOVL" >/dev/null && ok "router pings host ($HOVL)" || bad "router -> host ping"
-XS 'nft list ruleset' | grep -q 'spvpn0' && ok "fw4 has the spvpn0 zone" || bad "fw4 rules for spvpn0 missing"
+# fw4 cannot load rules in Docker; check the rules it makes from the config.
+XS 'fw4 print' > "$W/fw4.nft" 2>&1
+grep -q 'iifname "spvpn0"' "$W/fw4.nft" && grep -q 'Allow-SnatchPark-UDP' "$W/fw4.nft" \
+	&& ok "fw4 rules: zone spvpn0 and WAN UDP rule" || { grep -n spvpn "$W/fw4.nft" | head; bad "fw4 rules for spvpn0 missing"; }
 
 echo "==> log out"
 X ubus call snatchpark logout >/dev/null

@@ -16,6 +16,8 @@ for meta in *.meta; do
 	. "./$meta"
 	dir="$NAME-$ARCH"
 	deps=$(echo "$DEPENDS" | tr -d ',')
+	# apk names arch-independent packages "noarch" (opkg: "all").
+	[ "$ARCH" = all ] && ARCH=noarch
 	set -- \
 		--info "name:$NAME" \
 		--info "version:$VERSION" \
