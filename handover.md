@@ -34,7 +34,7 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   Put no model names in code, commits or docs.
 - **Secrets:** never commit keys, passwords or a real `server.yaml`.
 
-## Current version: 0.4.1
+## Current version: 0.4.2
 
 Phase 1 is done: server, web UI, peer core, Linux peer, packages, Docker
 image, CI and release workflows. v0.2.0 adds:
@@ -46,6 +46,10 @@ image, CI and release workflows. v0.2.0 adds:
   (run from a local machine with `user@server`); `scripts/remote.sh` runs
   on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
 - **Release workflow** creates the tag from `VERSION`.
+- v0.4.2: OpenWrt test retries pings (WireGuard handshake race, about 5 s)
+  and the log-out check. v0.4.1 has no release (its run failed on that test).
+  Open item: the first WireGuard handshake can take 5 s when both peers
+  start it at once ("handshakeZeroed" in the log).
 - v0.4.1: Users page: "PW" button renamed "Change password"; Roles card and
   role hints (`ROLE_INFO` in `server/web/js/pages/users.js`). Keep
   `ROLE_INFO` in step with the `admin(...)`/`op(...)` routes in

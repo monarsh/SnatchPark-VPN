@@ -13,6 +13,16 @@ tests, commit and push to `main`. The `VERSION` change on `main` starts
 `.github/workflows/release.yml`. It creates tag `vX.Y.Z`, builds the files and
 publishes the GitHub release with this section as its notes.
 
+## v0.4.2 — 2026-12-09
+
+Fix: a flaky OpenWrt test stopped the v0.4.1 release.
+
+### Tests
+- `test/openwrt/run.sh` retries the pings for 6 s. When both peers start the
+  WireGuard handshake at once, WireGuard retries after about 5 s.
+- The log-out check retries for 5 s and prints the output when it fails.
+- v0.4.1 has no GitHub release. v0.4.2 has the v0.4.1 changes (Users page).
+
 ## v0.4.1 — 2026-12-09
 
 Users page: clearer password button and role descriptions.

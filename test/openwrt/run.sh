@@ -134,8 +134,11 @@ for _ in $(seq 30); do
 	sleep 1
 done
 [ "$PATHV" = direct ] && ok "host -> router direct path" || bad "host -> router path is $PATHV"
-ping -c 3 -W 2 "$OVL" >/dev/null && ok "host pings router ($OVL)" || bad "host -> router ping"
-X ping -c 3 -W 2 "$HOVL" >/dev/null && ok "router pings host ($HOVL)" || bad "router -> host ping"
+# Retry: when both peers start the WireGuard handshake at once, WireGuard
+# retries after about 5 s.
+retry() { local i; for i in 1 2 3 4 5 6; do "$@" >/dev/null 2>&1 && return 0; sleep 1; done; return 1; }
+retry ping -c 2 -W 2 "$OVL" && ok "host pings router ($OVL)" || bad "host -> router ping"
+retry X ping -c 2 -W 2 "$HOVL" && ok "router pings host ($HOVL)" || bad "router -> host ping"
 # fw4 cannot load rules in Docker; check the rules it makes from the config.
 XS 'fw4 print' > "$W/fw4.nft" 2>&1
 grep -q 'iifname "spvpn0"' "$W/fw4.nft" && grep -q 'Allow-SnatchPark-UDP' "$W/fw4.nft" \
@@ -148,8 +151,15 @@ if [ -n "${LUCI_TEST:-}" ]; then
 fi
 
 echo "==> log out"
-X ubus call snatchpark logout >/dev/null
-X ubus call snatchpark status | grep -q '"enrolled": false' && ok "logout" || bad "logout"
+X ubus -t 30 call snatchpark logout > "$W/logout.out" 2>&1
+OUT=""
+for _ in 1 2 3 4 5; do
+	OUT=$(X ubus call snatchpark status 2>&1)
+	echo "$OUT" | grep -q '"enrolled": false' && break
+	sleep 1
+done
+echo "$OUT" | grep -q '"enrolled": false' && ok "logout" \
+	|| { echo "logout: $(cat "$W/logout.out")"; echo "status: $OUT"; bad "logout"; }
 
 [ $FAIL -gt 0 ] && dump
 echo "OpenWrt $REL: $PASS passed, $FAIL failed"
