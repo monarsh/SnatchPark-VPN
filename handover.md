@@ -170,7 +170,7 @@ image, CI and release workflows. v0.2.0 adds:
   {server, authkey, hostname}`, `logout`, `connect` (asks VPN permission;
   returns false when refused), `disconnect`, `status`, `logs`.
 - Build: CI job "Android APK" runs `gomobile init`, `make android-core`
-  (NDK from `ANDROID_NDK_LATEST_HOME`), then `flutter build apk`
+  (NDK 27 on the runner), then `flutter build apk`
   (split per ABI and universal). versionCode = MAJOR*10000+MINOR*100+PATCH.
   Artifact `pkg-android` goes into the release.
 - Launcher icons: `python3 scripts/brand-icons.py` also writes the Android

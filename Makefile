@@ -43,7 +43,7 @@ clean:
 # Go core for Android (needs gomobile, the Android SDK and NDK).
 android-core:
 	mkdir -p apps/spvpn/android/app/libs
-	gomobile bind -target=android/arm,android/arm64,android/amd64 -androidapi 24 \
+	gomobile bind -v -target=android/arm,android/arm64,android/amd64 -androidapi 24 \
 		-javapkg com.snatchpark.core -trimpath \
 		-ldflags "-s -w -X github.com/monarsh/snatchpark-vpn/core/mobile.version=$(VERSION)" \
 		-o apps/spvpn/android/app/libs/spvpncore.aar ./core/mobile
