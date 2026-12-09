@@ -45,6 +45,55 @@ jobs:
       - run: flutter analyze
       - run: flutter test
 
+  linux-gui:
+    name: Linux GUI (Flutter, .deb, AppImage, smoke test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgtk-3-dev xvfb x11-utils imagemagick file python3-pil
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.43.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          curl -fsSL -o /usr/local/bin/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x /usr/local/bin/appimagetool
+      - name: Daemon socket test (read for all, write for root and group snatchpark)
+        run: |
+          mkdir -p bin && go build -o bin/spvpn ./clients/linux/cmd/spvpn
+          sudo BIN=$PWD/bin ./test/linux/run.sh
+      - name: Build the Flutter Linux app
+        working-directory: apps/spvpn
+        run: |
+          flutter pub get
+          flutter build linux --release --build-name "$(cat ../../VERSION)"
+      - name: GUI smoke test (Xvfb)
+        run: xvfb-run -a -s "-screen 0 1280x800x24" ./test/linux/gui-smoke.sh apps/spvpn/build/linux/x64/release/bundle "$PWD/bin/spvpn" out/smoke
+      - name: Package (.deb and AppImage)
+        run: |
+          VERSION=$(cat VERSION) ARCH=amd64 BUNDLE=apps/spvpn/build/linux/x64/release/bundle OUT=dist ./packaging/linux-gui/build.sh
+          dpkg-deb -I dist/spvpn-gui_*_amd64.deb
+          dpkg-deb -c dist/spvpn-gui_*_amd64.deb | grep -E "usr/bin/spvpn-gui|opt/snatchpark-vpn/spvpn-gui|snatchpark-vpn.desktop"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-gui-smoke
+          path: out/smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-linux-gui
+          path: |
+            dist/*.deb
+            dist/*.AppImage
+          if-no-files-found: error
+
   android:
     name: Android APK (gomobile and Flutter)
     runs-on: ubuntu-latest

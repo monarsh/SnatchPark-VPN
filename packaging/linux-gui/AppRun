@@ -1,0 +1,5 @@
+#!/bin/sh
+# SnatchPark VPN GUI AppImage. The spvpn daemon must run on this machine
+# (package spvpn, or: sudo ./SnatchPark-VPN-<version>-x86_64.AppImage daemon).
+HERE=$(dirname "$(readlink -f "$0")")
+exec "$HERE/spvpn-gui" "$@"

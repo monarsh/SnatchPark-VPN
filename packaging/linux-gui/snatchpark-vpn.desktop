@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=SnatchPark VPN
+GenericName=VPN
+Comment=Connect this device to the SnatchPark VPN mesh
+Exec=spvpn-gui
+Icon=snatchpark-vpn
+Terminal=false
+Categories=Network;
+Keywords=vpn;wireguard;mesh;
+StartupWMClass=com.snatchpark.spvpn

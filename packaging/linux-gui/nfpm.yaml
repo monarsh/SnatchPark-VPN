@@ -1,0 +1,30 @@
+name: spvpn-gui
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: net
+priority: optional
+maintainer: SnatchPark <noreply@snatchpark.com>
+description: |
+  SnatchPark VPN desktop app (GUI) for the spvpn peer. It shows the status
+  and peers, signs in, and starts or stops the tunnel through the spvpn daemon.
+homepage: https://github.com/monarsh/SnatchPark-VPN
+license: Proprietary
+depends:
+  - spvpn (= ${VERSION})
+  - libgtk-3-0 | libgtk-3-0t64
+contents:
+  - src: build/gui/bundle
+    dst: /opt/snatchpark-vpn
+    type: tree
+  - src: /opt/snatchpark-vpn/spvpn-gui
+    dst: /usr/bin/spvpn-gui
+    type: symlink
+  - src: packaging/linux-gui/snatchpark-vpn.desktop
+    dst: /usr/share/applications/snatchpark-vpn.desktop
+  - src: build/gui/icon-256.png
+    dst: /usr/share/icons/hicolor/256x256/apps/snatchpark-vpn.png
+  - src: build/gui/icon-512.png
+    dst: /usr/share/icons/hicolor/512x512/apps/snatchpark-vpn.png
+scripts:
+  postinstall: packaging/linux-gui/postinstall.sh
