@@ -113,7 +113,10 @@ X /etc/init.d/snatchpark enabled && ok "service enabled at boot" || bad "service
 X test -f /www/luci-static/resources/view/snatchpark/status.js && X test -f /www/luci-static/resources/snatchpark/logo.png \
 	&& ok "LuCI views and logo installed" || bad "LuCI files missing"
 X ubus list snatchpark >/dev/null 2>&1 && ok "rpcd object snatchpark" || bad "rpcd object missing"
-X ubus call snatchpark status | grep -q '"enrolled": false' && ok "status: not enrolled" || bad "status before enroll"
+# rpcd can reload the plugin after install: retry for up to 10 s.
+ST=""
+for _ in $(seq 10); do ST=$(X ubus call snatchpark status 2>&1); echo "$ST" | grep -q '"enrolled": false' && break; sleep 1; done
+echo "$ST" | grep -q '"enrolled": false' && ok "status: not enrolled" || { echo "$ST"; bad "status before enroll"; }
 
 echo "==> enroll through the rpcd plugin"
 X ubus -t 60 call snatchpark login "{\"server\":\"$URL\",\"authkey\":\"$KEY\",\"hostname\":\"owrt\"}" > "$W/login.out" 2>&1

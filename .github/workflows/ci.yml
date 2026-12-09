@@ -89,6 +89,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y nftables iproute2 iputils-ping
       - run: make build
       - run: sudo BIN=$PWD/bin ./test/e2e/run.sh
+      - run: sudo BIN=$PWD/bin ./test/mobile/run.sh
 
   ui:
     name: Web UI smoke test

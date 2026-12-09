@@ -8,6 +8,7 @@ DIST    := dist
 build:
 	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/spvpn-server ./server/cmd/spvpn-server
 	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/spvpn ./clients/linux/cmd/spvpn
+	$(GO) build -trimpath -o bin/mobilepeer ./test/mobile/mobilepeer
 
 test:
 	go vet ./...

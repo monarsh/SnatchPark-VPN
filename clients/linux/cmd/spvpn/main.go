@@ -28,9 +28,7 @@ import (
 
 	"github.com/monarsh/snatchpark-vpn/clients/linux/router"
 	"github.com/monarsh/snatchpark-vpn/core/control"
-	"github.com/monarsh/snatchpark-vpn/core/disco"
 	"github.com/monarsh/snatchpark-vpn/core/engine"
-	"github.com/monarsh/snatchpark-vpn/pkg/proto"
 )
 
 var version = "dev"
@@ -142,36 +140,13 @@ func login(statePath, server, key, host string) error {
 	if server == "" || key == "" {
 		return fmt.Errorf("--server and --authkey are required")
 	}
-	st, err := engine.LoadState(statePath)
-	if err != nil {
-		return err
-	}
-	st.EnsureKeys()
 	if host == "" {
 		host, _ = os.Hostname()
 	}
-	pub, err := engine.PublicKey(st.PrivateKey)
-	if err != nil {
-		return err
-	}
-	dpriv, err := disco.ParseKey(st.DiscoPrivate)
-	if err != nil {
-		return err
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	res, err := control.New(server).Register(ctx, proto.RegisterRequest{
-		AuthKey: key, NodeKey: pub, DiscoKey: disco.Public(dpriv).String(),
-		Hostname: host, OS: osName(), Version: version,
-	})
+	res, err := engine.Enroll(ctx, statePath, server, key, host, osName(), version)
 	if err != nil {
-		return err
-	}
-	st.Server = strings.TrimRight(server, "/")
-	st.PeerID = res.PeerID
-	st.NodeToken = res.NodeToken
-	st.Hostname = host
-	if err := engine.SaveState(statePath, st); err != nil {
 		return err
 	}
 	fmt.Printf("Enrolled as peer %d.\n", res.PeerID)
