@@ -18,11 +18,11 @@ peers to a working peer connection.
 | Flutter app | `apps/spvpn/` | Peer GUI app (theme, logo and widgets of the web UI): sign-in, Status, Peers, Settings |
 | Android peer | `apps/spvpn/android/`, `core/mobile/` | Flutter app + `VpnService` + Go core (`.aar`). Android 7 and later: phone, tablet, car head unit. Per-ABI and universal APK |
 | Windows peer | `clients/windows/`, `core/localapi/`, `apps/spvpn/windows/` | Service `spvpn.exe` (wintun) + Flutter app, MSI installer. Windows 10 and 11, x64 |
+| iOS and macOS peer | `apps/spvpn/ios/`, `apps/spvpn/macos/`, `apps/spvpn/apple/` | Flutter app + packet tunnel extension + Go core (`.xcframework`). iOS 15+, macOS 12+. Unsigned builds |
 | OpenWrt peer | `clients/openwrt/` | `snatchpark` package (procd service, firewall zone) and `luci-app-snatchpark` (LuCI pages) |
 | Linux peer | `clients/linux/` | `spvpn` CLI and daemon: .deb (Debian, Ubuntu, Mint), AppImage, tar.gz |
 
-Planned peer apps (see `handover.md`): the same Flutter GUI app for iOS,
-macOS and Linux. The tunnel runs in the Go core with a thin native
+Planned peer app (see `handover.md`): the same Flutter GUI app for Linux. The tunnel runs in the Go core with a thin native
 part per OS.
 
 ### Android
@@ -34,6 +34,12 @@ part per OS.
    key, then tap **Connect** and allow the VPN request.
 
 The APK is signed with a debug key. Sign it again before you publish it in a store.
+
+### iOS and macOS
+
+The release has unsigned builds. Apple runs a VPN extension only when it is
+signed. Sign it with your Apple Developer team: see "Sign the Apple apps" in
+`docs/manual.md`.
 
 ### Windows
 
@@ -158,6 +164,8 @@ make e2e            # namespaces: NAT traversal, relay, System A/B isolation (ro
 sudo BIN=$PWD/bin ./test/mobile/run.sh   # Go mobile core in a namespace (root)
 sudo BIN=$PWD/bin ./test/localapi/run.sh # local API service (Windows logic) in a namespace (root)
 pwsh packaging/windows/build.ps1         # on Windows: MSI and zip (Go, Flutter, .NET)
+make apple-core                          # on macOS: Go core .xcframework (gomobile, Xcode)
+BIN=$PWD/bin ./test/apple/run.sh         # on macOS: core on a real utun (sudo)
 make android-core   # Go core .aar (needs gomobile, Android SDK and NDK)
 cd apps/spvpn && flutter test && flutter build apk --split-per-abi
 make dist ARCH=amd64  # tar.gz, .deb, AppImage (needs nfpm, appimagetool)

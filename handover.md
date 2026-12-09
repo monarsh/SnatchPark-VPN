@@ -34,7 +34,7 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   Put no model names in code, commits or docs.
 - **Secrets:** never commit keys, passwords or a real `server.yaml`.
 
-## Current version: 0.6.0
+## Current version: 0.7.0
 
 Phase 1 is done: server, web UI, peer core, Linux peer, packages, Docker
 image, CI and release workflows. v0.2.0 adds:
@@ -46,6 +46,7 @@ image, CI and release workflows. v0.2.0 adds:
   (run from a local machine with `user@server`); `scripts/remote.sh` runs
   on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
 - **Release workflow** creates the tag from `VERSION`.
+- v0.7.0: iOS and macOS. See "iOS and macOS" below.
 - v0.6.0: Windows. See "Windows" below.
 - `docs/manual.md`: user manual (server to peer connection). Update it when
   a web UI label, CLI command or install step changes.
@@ -186,6 +187,30 @@ image, CI and release workflows. v0.2.0 adds:
   still stop the app under memory pressure; add a notification if needed.
 - No EventChannel: the app polls `status` each second.
 
+### iOS and macOS (v0.7.0)
+
+| Path | Content |
+|---|---|
+| `apps/spvpn/apple/PacketTunnel/` | `PacketTunnelProvider.swift` (runs `MobileStart` with `MobileUseUTUNHeader(true)`; `Configure` sets `NEPacketTunnelNetworkSettings`, finds the utun fd with `getpeername`/`CTLIOCGINFO`, returns `dup(fd)`; answers app messages `status`, `logs`), Info and entitlements for iOS and macOS |
+| `apps/spvpn/apple/Runner/TunnelChannel.swift` | `spvpn/tunnel` channel: login/logout/isEnrolled/server in the app (Go core linked in the app too); connect/disconnect with `NETunnelProviderManager`; status/logs by `sendProviderMessage` |
+| `apps/spvpn/apple/Shared/SharedStore.swift` | State folder: App Group container (Info.plist `SPVPNAppGroup` = build setting `SPVPN_APP_GROUP`), else Application Support |
+| `apps/spvpn/ios/`, `apps/spvpn/macos/` | Flutter projects (from `flutter create`). `AppDelegate.swift` (iOS) and `MainFlutterWindow.swift` (macOS) start `TunnelChannel`. macOS app name "SnatchPark VPN" |
+| `packaging/apple/add_tunnel.rb` | Adds the `PacketTunnel` target, files, frameworks (`Spvpncore.xcframework`, NetworkExtension, `-lresolv`) and the embed phase. CI runs it and fails if the committed `project.pbxproj` differs: run it on a Mac and commit the result (CI uploads `apple-xcodeproj` on failure) |
+| `packaging/apple/unsigned.xcconfig` | CI only (`XCODE_XCCONFIG_FILE`): no code signing |
+| `test/apple/` | `utunpeer` (core on a real utun, darwin) and `run.sh` (6 checks with `test/echopeer`) |
+
+- `make apple-core` builds `apps/spvpn/apple/Frameworks/Spvpncore.xcframework`
+  (not in git). Swift names: `MobileStart`, `MobilePlatformProtocol`, ...
+- Bundle IDs: `com.snatchpark.spvpn` and `com.snatchpark.spvpn.PacketTunnel`.
+  App Group default: `group.com.snatchpark.spvpn` (iOS),
+  `$(TeamIdentifierPrefix)com.snatchpark.spvpn` (macOS).
+- Not tested: the extension on a device or Mac (needs signing). Only the Go
+  core on a real utun, the builds, and the Flutter tests run in CI.
+- macOS outside the App Store (Developer ID) needs a system extension
+  (`packet-tunnel-provider-systemextension`); this build has an app extension.
+- The app hostname at sign-in: the device name (iOS 16+ gives a generic
+  name such as "iPhone" without a special entitlement).
+
 ### Windows (v0.6.0)
 
 | Path | Content |
@@ -259,7 +284,7 @@ app is a GUI app, also on Linux. OpenWrt stays Go + LuCI (no Flutter).
 | v0.3.0 | Done: OpenWrt `.ipk`/`.apk` + `luci-app-snatchpark` |
 | v0.5.0 | Done: Flutter GUI app + `core/mobile` + Android (`VpnService`, `.aar`, minSdk 24, phone/tablet/car layouts, per-ABI and universal APK) |
 | v0.6.0 | Done: `core/localapi` + Windows service (wintun) + Flutter Windows app + MSI. Tray icon not done |
-| v0.7.0 | iOS + macOS: Flutter app + Swift `NEPacketTunnelProvider` + Go xcframework, unsigned builds on `macos-latest` |
+| v0.7.0 | Done: iOS + macOS (Flutter app, packet tunnel extension, Go xcframework), unsigned builds, utun test |
 | v0.8.0 | Flutter Linux GUI (required): package `spvpn-gui` (.deb, AppImage) on top of the `spvpn` daemon |
 | v1.0.0 | Hardening, admin TOTP, key expiry, docs |
 

@@ -159,8 +159,9 @@ jobs:
           gem list -i xcodeproj || sudo gem install xcodeproj
           ruby packaging/apple/add_tunnel.rb apps/spvpn ios
           ruby packaging/apple/add_tunnel.rb apps/spvpn macos
-          git diff --stat -- apps/spvpn/ios apps/spvpn/macos
+          git diff --stat --exit-code -- apps/spvpn/ios apps/spvpn/macos
       - uses: actions/upload-artifact@v4
+        if: failure()
         with:
           name: apple-xcodeproj
           path: |

@@ -13,6 +13,32 @@ tests, commit and push to `main`. The `VERSION` change on `main` starts
 `.github/workflows/release.yml`. It creates tag `vX.Y.Z`, builds the files and
 publishes the GitHub release with this section as its notes.
 
+## v0.7.0 — 2026-12-09
+
+New platforms: iOS and iPadOS 15+, macOS 12+. Unsigned builds: the owner
+signs them before they can run.
+
+### iOS and macOS
+- The same Flutter GUI app. The tunnel runs in a packet tunnel extension
+  (`NEPacketTunnelProvider`) with the Go core (gomobile `.xcframework`).
+- `spvpn-ios-VERSION-unsigned.ipa` and `spvpn-macos-VERSION-unsigned.zip`.
+  A Network Extension runs only when Apple signing is in place: an Apple
+  Developer team, the Network Extension capability and an App Group. See
+  "Sign the Apple apps" in `docs/manual.md`.
+- Sign-in runs in the app. Connect asks iOS or macOS to add the VPN
+  configuration ("SnatchPark VPN" in Settings → VPN).
+
+### Core
+- `core/mobile` can read and write an Apple utun (4-byte address family
+  header on each packet): `UseUTUNHeader`.
+
+### Tests
+- `test/apple/run.sh` on a macOS runner: the Go core on a real utun pings a
+  test peer through the tunnel (6 checks).
+- `test/echopeer`: a test peer that answers pings without an OS tunnel.
+- CI builds the `.xcframework` and both unsigned apps, and checks that each
+  app holds the `PacketTunnel` extension.
+
 ## v0.6.0 — 2026-12-09
 
 New platform: Windows 10 and 11 (x64). The peer app is the same Flutter GUI app.

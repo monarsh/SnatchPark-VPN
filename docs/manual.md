@@ -8,7 +8,7 @@ connect. Do the steps in this order.
 | 1. Install the server | Admin | Your computer → server (SSH) |
 | 2. First sign-in | Admin | Web UI |
 | 3. Make an auth key | Admin or operator | Web UI → Auth Keys |
-| 4. Install and enroll each peer | Device owner | Linux, Windows, Android, OpenWrt |
+| 4. Install and enroll each peer | Device owner | Linux, Windows, Android, iOS, macOS, OpenWrt |
 | 5. Approve the peers | Admin or operator | Web UI → Peers |
 | 6. Add access rules | Admin | Web UI → Access Rules |
 | 7. Check the connection | Anyone | Web UI → Dashboard, peer status |
@@ -124,6 +124,35 @@ Command line (PowerShell or cmd):
 To let other peers ping this PC, allow ICMP in Windows Defender Firewall.
 Windows puts the VPN adapter in the Public profile, which blocks ping.
 
+### iPhone, iPad and Mac (iOS 15+, macOS 12+)
+
+The release has unsigned builds. An admin with an Apple Developer account
+signs them first (see "Sign the Apple apps" below). Then:
+
+1. Install the app (TestFlight, App Store, or your company's distribution).
+2. Open **SnatchPark VPN**. Enter the **Server** URL and the **Auth key**,
+   then tap **Sign in**.
+3. On **Status**, tap **Connect**. iOS or macOS asks to add a VPN
+   configuration: tap **Allow** (enter the passcode or password if asked).
+4. The VPN also shows in **Settings** → **VPN** (iOS) or **System Settings**
+   → **VPN** (macOS).
+
+#### Sign the Apple apps (admin, once)
+
+You need a Mac with Xcode and an Apple Developer account.
+
+1. Build the Go core: `make apple-core` (needs Go and gomobile).
+2. Open `apps/spvpn/ios/Runner.xcworkspace` (or `apps/spvpn/macos/...`).
+3. For the **Runner** and **PacketTunnel** targets, choose your **Team**.
+4. Change the bundle IDs if you need to. The extension ID must be the app
+   ID plus `.PacketTunnel`.
+5. Set the build setting `SPVPN_APP_GROUP` to your App Group ID on both
+   targets (iOS: `group.your.id`; macOS: `TEAMID.your.id`). Add the App
+   Group and **Network Extension → Packet Tunnel** capabilities.
+6. Build and distribute (Archive → TestFlight or Developer ID). For Mac
+   apps outside the App Store, Apple asks for a system extension; this
+   build uses an app extension (App Store or TestFlight).
+
 ### OpenWrt router
 
 OpenWrt 24.10 (opkg). Copy the files for your router architecture to `/tmp`.
@@ -200,6 +229,8 @@ ping 100.64.0.2          # the overlay IP of the other peer
 **Android:** the **Status** page shows "Connected" and your overlay IP. The
 **Peers** page shows each peer with **direct** or **relay** and the latency.
 
+**iOS and macOS:** the app **Status** and **Peers** pages.
+
 **Windows:** the app **Status** and **Peers** pages, or `spvpn.exe status`.
 
 **OpenWrt:** LuCI → VPN → SnatchPark VPN → **Status**.
@@ -248,6 +279,7 @@ gets its own mapped range, and they stay apart unless a rule connects them.
 | Path is none | Server UDP 3478 and 49160–49360 are open; `turn_public_ip` is the public IP |
 | Windows: "service is not running" | Start "SnatchPark VPN" in Services (`services.msc`), or reinstall the MSI |
 | Windows: no ping from other peers | Allow ICMPv4 in Windows Defender Firewall (the VPN adapter is a Public network) |
+| iOS/macOS: Connect fails at once | The app is not signed with the Network Extension capability, or the App Group differs between app and extension |
 | Android: Connect does nothing | Allow the VPN request. Turn off "Always-on VPN" for other VPN apps |
 | Remove a device | **Peers** → delete. On the device: `spvpn logout`, or **Settings** → **Sign out** in the app. Windows: also uninstall in **Settings** → **Apps** |
 
@@ -255,7 +287,8 @@ Logs:
 
 - Server: `journalctl -u spvpn-server -f`
 - Linux peer: `journalctl -u spvpn -f`
-- Android: app **Settings** → **Show logs**
+- Android, iOS, macOS: app **Settings** → **Show logs**
+- macOS: Console app, subsystem `com.snatchpark.spvpn`
 - Windows: app **Settings** → **Show logs**, `spvpn.exe logs`, or
   `%ProgramData%\SnatchPark\spvpn.log`
 - OpenWrt: `logread -e spvpn`
