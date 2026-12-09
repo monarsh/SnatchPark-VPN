@@ -160,6 +160,12 @@ jobs:
           ruby packaging/apple/add_tunnel.rb apps/spvpn ios
           ruby packaging/apple/add_tunnel.rb apps/spvpn macos
           git diff --stat -- apps/spvpn/ios apps/spvpn/macos
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apple-xcodeproj
+          path: |
+            apps/spvpn/ios/Runner.xcodeproj/project.pbxproj
+            apps/spvpn/macos/Runner.xcodeproj/project.pbxproj
       - name: Unsigned iOS and macOS apps
         working-directory: apps/spvpn
         env:

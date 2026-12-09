@@ -55,7 +55,23 @@ def main():
     fg.save(OUT / "icon-foreground.png", optimize=True)
     android_icons(clean, fg)
     windows_icon(icon)
+    apple_icons(clean, icon)
     print("brand files in", OUT)
+
+
+def apple_icons(square, rounded):
+    """Replaces the iOS (square, no alpha) and macOS (rounded) app icons."""
+    for path, src, rgb in (
+        ("apps/spvpn/ios/Runner/Assets.xcassets/AppIcon.appiconset", square, True),
+        ("apps/spvpn/macos/Runner/Assets.xcassets/AppIcon.appiconset", rounded, False),
+    ):
+        d = ROOT / path
+        if not d.is_dir():
+            continue
+        for png in sorted(d.glob("*.png")):
+            size = Image.open(png).size
+            out = src.resize(size, Image.LANCZOS)
+            (out.convert("RGB") if rgb else out).save(png, optimize=True)
 
 
 def windows_icon(rounded):
