@@ -70,6 +70,16 @@ await step("auth key", async () => {
   if (!key.startsWith("spk_")) throw new Error("bad key " + key);
   await shot("authkey");
 });
+await step("users page: change password button and roles", async () => {
+  await page.goto(base + "/#/users");
+  await page.waitForSelector("#usr-roles");
+  await page.getByRole("button", { name: "Change password", exact: true }).first().waitFor();
+  const roles = await page.textContent("#usr-roles");
+  for (const t of ["admin", "operator", "Can change", "Can only view", "No access"]) {
+    if (!roles.includes(t)) throw new Error("roles card lacks " + t);
+  }
+  await shot("users");
+});
 await step("operator cannot open Users", async () => {
   await page.goto(base + "/#/users");
   await page.click("#usr-add");

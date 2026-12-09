@@ -4,6 +4,76 @@ import Session from "../session.js";
 import { passwordProblem } from "./password.js";
 
 const ROLES = ["admin", "operator"];
+
+// What each role may do. Keep in step with server/internal/api/server.go
+// (admin(...) and op(...) routes) and ROLE_ACCESS in main.js.
+const ROLE_INFO = {
+  admin: {
+    summary: "Full control of the VPN and the web UI.",
+    can: [
+      "Everything an operator can do",
+      "Add, edit and delete sites, groups and access rules",
+      "Add, edit and delete users; change any user's password",
+      "View the settings and the audit log",
+    ],
+    view: [],
+    no: [],
+  },
+  operator: {
+    summary: "Daily work on devices. Cannot change who may reach what.",
+    can: [
+      "View the dashboard",
+      "Approve, rename, tag and delete peers; choose site routers",
+      "Add, edit and delete subnets of sites",
+      "Create and revoke auth keys",
+      "Change their own password",
+    ],
+    view: ["Sites", "Groups", "Access rules and the reachability matrix"],
+    no: ["Users", "Settings", "Audit log"],
+  },
+};
+
+function roleHint(role) {
+  const r = ROLE_INFO[role];
+  return r ? r.summary : "";
+}
+
+function rolesCard() {
+  const list = (items) => items.length
+    ? `<ul style="margin:4px 0 0; padding-left:18px;">${items.map((i) => `<li>${UI.escapeHtml(i)}</li>`).join("")}</ul>`
+    : `<span class="subtext">-</span>`;
+  const rows = ROLES.map((role) => {
+    const r = ROLE_INFO[role];
+    return `
+      <tr>
+        <td>${UI.roleChip(role)}<div class="subtext" style="margin-top:6px; max-width:220px;">${UI.escapeHtml(r.summary)}</div></td>
+        <td>${list(r.can)}</td>
+        <td>${list(r.view)}</td>
+        <td>${list(r.no)}</td>
+      </tr>`;
+  }).join("");
+  return `
+    <div class="card" id="usr-roles">
+      <h2>Roles</h2>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Role</th><th>Can change</th><th>Can only view</th><th>No access</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+function roleField(selected) {
+  return `${UI.formField("Role", "u-role", `<select id="u-role">${roleOptions(selected)}</select>`)}
+    <p class="subtext" id="u-role-hint" style="margin:-8px 0 14px;">${UI.escapeHtml(roleHint(selected))}</p>`;
+}
+
+function bindRoleHint() {
+  const sel = document.getElementById("u-role");
+  const hint = document.getElementById("u-role-hint");
+  if (sel && hint) sel.onchange = () => { hint.textContent = roleHint(sel.value); };
+}
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 async function loadTable(el) {
@@ -17,7 +87,7 @@ async function loadTable(el) {
     const actions = `
       <div class="toolbar-tools">
         <button class="btn btn-sm icon-only" data-edit="${u.id}" title="Edit">✎</button>
-        <button class="btn btn-sm btn-primary icon-only" data-pw="${u.id}" title="Reset password">PW</button>
+        <button class="btn btn-sm btn-primary" data-pw="${u.id}" title="Change this user's password">Change password</button>
         ${isSelf ? "" : `<button class="btn btn-sm btn-danger icon-only" data-del="${u.id}" title="Delete">🗑</button>`}
       </div>`;
     return `
@@ -71,11 +141,12 @@ function addModal(el) {
     </div>
     ${UI.formField("Email", "u-email", `<input type="text" id="u-email" autocomplete="off" placeholder="Optional">`)}
     ${UI.formField("Notes", "u-notes", `<textarea id="u-notes" rows="2" placeholder="Optional"></textarea>`)}
-    ${UI.formField("Role", "u-role", `<select id="u-role">${roleOptions("operator")}</select>`)}
+    ${roleField("operator")}
     <div class="form-actions">
       <button class="btn btn-ghost" data-close>Cancel</button>
       <button class="btn btn-primary" id="u-save">Create user</button>
     </div>`);
+  bindRoleHint();
 
   document.getElementById("u-show").onchange = (e) => {
     document.getElementById("u-pass").type = e.target.checked ? "text" : "password";
@@ -110,7 +181,7 @@ async function editModal(el, u) {
     ${UI.formField("Display name", "u-name", `<input type="text" id="u-name" value="${UI.escapeHtml(u.display_name || "")}" autocomplete="off">`)}
     ${UI.formField("Email", "u-email", `<input type="text" id="u-email" value="${UI.escapeHtml(u.email || "")}" autocomplete="off" placeholder="Optional">`)}
     ${UI.formField("Notes", "u-notes", `<textarea id="u-notes" rows="3" placeholder="Optional">${UI.escapeHtml(u.notes || "")}</textarea>`)}
-    ${UI.formField("Role", "u-role", `<select id="u-role">${roleOptions(u.role)}</select>`)}
+    ${roleField(u.role)}
     <div class="form-row">
       <label><input type="checkbox" id="u-active" ${u.active ? "checked" : ""} style="width:auto; margin-right:6px;">Active (can log in)</label>
     </div>
@@ -118,6 +189,7 @@ async function editModal(el, u) {
       <button class="btn btn-ghost" data-close>Cancel</button>
       <button class="btn btn-primary" id="u-save">Save</button>
     </div>`);
+  bindRoleHint();
 
   document.getElementById("u-save").onclick = async () => {
     const username = document.getElementById("u-user").value.trim();
@@ -147,14 +219,14 @@ async function editModal(el, u) {
 
 function passwordModal(el, u) {
   if (!u) return;
-  const { close } = UI.modal(`Reset password for "${u.username}"`, `
+  const { close } = UI.modal(`Change password for "${u.username}"`, `
     ${UI.formField("New password (min 8 chars, not the username)", "u-pass", `<input type="password" id="u-pass" autocomplete="new-password" required>`)}
     <div class="form-row">
       <label><input type="checkbox" id="u-show" style="width:auto; margin-right:6px;">Show password</label>
     </div>
     <div class="form-actions">
       <button class="btn btn-ghost" data-close>Cancel</button>
-      <button class="btn btn-primary" id="u-save">Reset password</button>
+      <button class="btn btn-primary" id="u-save">Change password</button>
     </div>`);
 
   document.getElementById("u-show").onchange = (e) => {
@@ -168,7 +240,7 @@ function passwordModal(el, u) {
     try {
       await API.setUserPassword(u.id, { password });
       close();
-      UI.toast("Password reset.", "ok");
+      UI.toast("Password changed.", "ok");
     } catch (e) { UI.toast(e.message, "err"); }
   };
 }
@@ -205,6 +277,7 @@ async function render(el) {
         </table>
       </div>
     </div>
+    ${rolesCard()}
   `;
 
   document.getElementById("usr-add").onclick = () => addModal(el);

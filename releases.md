@@ -13,6 +13,21 @@ tests, commit and push to `main`. The `VERSION` change on `main` starts
 `.github/workflows/release.yml`. It creates tag `vX.Y.Z`, builds the files and
 publishes the GitHub release with this section as its notes.
 
+## v0.4.1 — 2026-12-09
+
+Users page: clearer password button and role descriptions.
+
+### Web UI
+- The "PW" button on the Users page is now "Change password". The dialog
+  title and its button say "Change password" too.
+- New "Roles" card on the Users page: what an admin and an operator can
+  change, can only view, and cannot open.
+- The Role field in "Add user" and "Edit user" shows a short description
+  of the chosen role.
+
+### Tests
+- The web UI smoke test checks the button and the Roles card.
+
 ## v0.4.0 — 2026-12-09
 
 The server web port is easy to change.

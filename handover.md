@@ -34,7 +34,7 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   Put no model names in code, commits or docs.
 - **Secrets:** never commit keys, passwords or a real `server.yaml`.
 
-## Current version: 0.4.0
+## Current version: 0.4.1
 
 Phase 1 is done: server, web UI, peer core, Linux peer, packages, Docker
 image, CI and release workflows. v0.2.0 adds:
@@ -46,6 +46,10 @@ image, CI and release workflows. v0.2.0 adds:
   (run from a local machine with `user@server`); `scripts/remote.sh` runs
   on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
 - **Release workflow** creates the tag from `VERSION`.
+- v0.4.1: Users page: "PW" button renamed "Change password"; Roles card and
+  role hints (`ROLE_INFO` in `server/web/js/pages/users.js`). Keep
+  `ROLE_INFO` in step with the `admin(...)`/`op(...)` routes in
+  `server/internal/api/server.go` and `ROLE_ACCESS` in `main.js`.
 - v0.4.0: `deploy.sh --port N` sets the web UI/API port (`listen` in
   `/etc/spvpn/server.yaml`, host part kept). `remote.sh` checks that no other
   program uses the port, moves the ufw rule and saves the old config. The
