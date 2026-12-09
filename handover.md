@@ -34,7 +34,7 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   Put no model names in code, commits or docs.
 - **Secrets:** never commit keys, passwords or a real `server.yaml`.
 
-## Current version: 0.3.1
+## Current version: 0.3.2
 
 Phase 1 is done: server, web UI, peer core, Linux peer, packages, Docker
 image, CI and release workflows. v0.2.0 adds:
@@ -46,6 +46,8 @@ image, CI and release workflows. v0.2.0 adds:
   (run from a local machine with `user@server`); `scripts/remote.sh` runs
   on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
 - **Release workflow** creates the tag from `VERSION`.
+- v0.3.2: fixes a race in the LuCI rpcd plugin log out (flaky OpenWrt test).
+  v0.3.1 has no release (its release run failed on that test).
 - v0.3.1: `deploy.sh` works without Go (downloads the release binary),
   replaces a loopback TURN address with the server's LAN address, and all
   scripts share one SSH connection (`scripts/lib.sh`, ControlMaster).

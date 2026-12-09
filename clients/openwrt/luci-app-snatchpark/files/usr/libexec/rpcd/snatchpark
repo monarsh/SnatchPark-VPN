@@ -18,7 +18,8 @@ enrolled() {
 do_status() {
 	local out enabled
 	enabled="$(uci -q get snatchpark.main.enabled || echo 0)"
-	if out="$("$SPVPN" status --json --socket "$SOCKET" 2>/dev/null)" && [ -n "$out" ]; then
+	# No state file: not enrolled, also while a stopped daemon still exits.
+	if enrolled && out="$("$SPVPN" status --json --socket "$SOCKET" 2>/dev/null)" && [ -n "$out" ]; then
 		printf '{"running":true,"enrolled":true,"enabled":%s,"status":%s}\n' \
 			"$([ "$enabled" = 1 ] && echo true || echo false)" "$out"
 		return
@@ -66,8 +67,14 @@ do_login() {
 }
 
 do_logout() {
+	local i
 	/etc/init.d/snatchpark stop >/dev/null 2>&1
 	rm -f "$STATE"
+	# Wait (at most 5 s) until the daemon has exited.
+	for i in 1 2 3 4 5; do
+		[ -S "$SOCKET" ] || break
+		sleep 1
+	done
 	uci set snatchpark.main.enabled=0
 	uci commit snatchpark
 	json_init

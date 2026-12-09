@@ -13,6 +13,16 @@ tests, commit and push to `main`. The `VERSION` change on `main` starts
 `.github/workflows/release.yml`. It creates tag `vX.Y.Z`, builds the files and
 publishes the GitHub release with this section as its notes.
 
+## v0.3.2 — 2026-12-09
+
+Fix: LuCI "Log out" could still show the router as running.
+
+### LuCI app
+- Log out waits (at most 5 s) until the daemon has exited.
+- Status reports "not enrolled" as soon as the peer state is deleted.
+- v0.3.1 has no GitHub release: this fault stopped its release run. v0.3.2
+  has the v0.3.1 deploy script changes too.
+
 ## v0.3.1 — 2026-12-09
 
 Fix: `deploy.sh` failed on a machine without Go.
