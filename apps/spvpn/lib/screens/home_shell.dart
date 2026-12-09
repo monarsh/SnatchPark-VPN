@@ -50,8 +50,17 @@ class _HomeShellState extends State<HomeShell> {
     if (layout == SpLayout.phone) {
       return Scaffold(
         appBar: AppBar(
-          title: const SpBrand(logoHeight: 26),
-          actions: [Padding(padding: const EdgeInsets.only(right: 16), child: _conn())],
+          title: const FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: SpBrand(logoHeight: 26),
+          ),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: Tooltip(message: _conn().label, child: SpConnDot(label: '', tone: _conn().tone)),
+            ),
+          ],
         ),
         body: _body(),
         bottomNavigationBar: NavigationBar(

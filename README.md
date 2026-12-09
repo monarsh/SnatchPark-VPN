@@ -12,13 +12,24 @@ peers, sites and local subnets.
 | Control server | `server/` | Web UI, admin API, peer API, STUN server, TURN relay, SQLite database |
 | Web UI | `server/web/` | Plain HTML/CSS/JS modules (same theme as Mainboard OTA), built into the server binary |
 | Peer core | `core/` | WireGuard (wireguard-go), NAT traversal (`magicsock`, `disco`), packet filter, site NAT |
-| Flutter app | `apps/spvpn/` | Peer app screens (theme, logo and widgets of the web UI); tunnel screens from v0.5.0 |
+| Flutter app | `apps/spvpn/` | Peer GUI app (theme, logo and widgets of the web UI): sign-in, Status, Peers, Settings |
+| Android peer | `apps/spvpn/android/`, `core/mobile/` | Flutter app + `VpnService` + Go core (`.aar`). Android 7 and later: phone, tablet, car head unit. Per-ABI and universal APK |
 | OpenWrt peer | `clients/openwrt/` | `snatchpark` package (procd service, firewall zone) and `luci-app-snatchpark` (LuCI pages) |
 | Linux peer | `clients/linux/` | `spvpn` CLI and daemon: .deb (Debian, Ubuntu, Mint), AppImage, tar.gz |
 
-Planned peer apps (see `handover.md`): one Flutter GUI app for Android (phone,
-tablet, car head unit on Android 7, universal APK), iOS, macOS, Windows and
-Linux. The tunnel runs in the Go core with a thin native part per OS.
+Planned peer apps (see `handover.md`): the same Flutter GUI app for iOS,
+macOS, Windows and Linux. The tunnel runs in the Go core with a thin native
+part per OS.
+
+### Android
+
+1. Download `spvpn-android-VERSION-arm64-v8a.apk` from the release (most
+   phones). Old 32-bit head units: `armeabi-v7a`. Not sure: `universal`.
+2. Install it. Allow "install unknown apps" for your browser or file app.
+3. In the web UI, make an auth key. In the app, enter the server URL and the
+   key, then tap **Connect** and allow the VPN request.
+
+The APK is signed with a debug key. Sign it again before you publish it in a store.
 
 ## How it works
 
@@ -132,6 +143,9 @@ and choose the peer as router of each subnet. Then add rules, for example
 make build          # bin/spvpn-server, bin/spvpn
 make test           # go vet + unit tests
 make e2e            # namespaces: NAT traversal, relay, System A/B isolation (root)
+sudo BIN=$PWD/bin ./test/mobile/run.sh   # Go mobile core in a namespace (root)
+make android-core   # Go core .aar (needs gomobile, Android SDK and NDK)
+cd apps/spvpn && flutter test && flutter build apk --split-per-abi
 make dist ARCH=amd64  # tar.gz, .deb, AppImage (needs nfpm, appimagetool)
 ```
 

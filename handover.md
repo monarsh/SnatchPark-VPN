@@ -34,7 +34,7 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   Put no model names in code, commits or docs.
 - **Secrets:** never commit keys, passwords or a real `server.yaml`.
 
-## Current version: 0.4.3
+## Current version: 0.5.0
 
 Phase 1 is done: server, web UI, peer core, Linux peer, packages, Docker
 image, CI and release workflows. v0.2.0 adds:
@@ -46,6 +46,8 @@ image, CI and release workflows. v0.2.0 adds:
   (run from a local machine with `user@server`); `scripts/remote.sh` runs
   on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
 - **Release workflow** creates the tag from `VERSION`.
+- v0.5.0: Android. See "Android" below. The Flutter app now has the real
+  screens (`apps/spvpn/lib/screens/`) and the style preview is gone.
 - v0.4.3: shared machines. `clientIP` (`server/internal/api/server.go`)
   trusts `X-Real-IP`/`X-Forwarded-For` from loopback only (test
   `clientip_test.go`). `deploy.sh --local` sets `listen: "127.0.0.1:PORT"`
@@ -117,6 +119,7 @@ image, CI and release workflows. v0.2.0 adds:
 | `scripts/` | `deploy.sh`, `reset.sh`, `uninstall.sh` (local → server over SSH) |
 | `test/e2e/run.sh` | Namespace test (17 checks) |
 | `test/ui/smoke.mjs` | Playwright web UI test |
+| `test/mobile/run.sh` | Mobile core namespace test (5 checks) |
 
 ### Key design points
 
@@ -150,6 +153,33 @@ image, CI and release workflows. v0.2.0 adds:
 - `.apk` files are not signed: `apk add --allow-untrusted`.
 - Not tested on real router hardware; only in the Docker image (x86_64).
 - Removing the package keeps the config, state and firewall zone.
+
+### Android (v0.5.0)
+
+| Path | Content |
+|---|---|
+| `core/mobile/` | gomobile API: `Login`, `Logout`, `IsEnrolled`, `Server`, `Start(stateDir, hostname, os, Platform)`, `Stop`, `Running`, `Status` (JSON `{running, error, version, status}`), `Logs`. `Platform` = `Protect(fd)`, `Configure(json) fd`, `Log`. `tun.go`: swappable fd TUN; `router.go`: calls `Configure` only when the address or routes change |
+| `core/engine/enroll.go` | `Enroll`: shared by the Linux CLI and `core/mobile` |
+| `apps/spvpn/android/` | Flutter Android project (from `flutter create`). `SpVpnService.kt` (VpnService, implements `Platform`), `MainActivity.kt` (channel `spvpn/tunnel`). minSdk 24. `app/libs/spvpncore.aar` is built, not committed |
+| `apps/spvpn/lib/tunnel/` | `TunnelApi`, `ChannelTunnel` (MethodChannel), `FakeTunnel` (tests), `TunnelController` (polls status each second) |
+| `apps/spvpn/lib/screens/` | sign-in, `HomeShell`, Status, Peers, Settings; `layout.dart`: phone < 720 px wide, car = wide and height <= 600 |
+| `test/mobile/` | `mobilepeer` (Linux `Platform` on `/dev/net/tun`) and `run.sh` (netns test, 5 checks) |
+| `tools/tools.go` | Keeps `golang.org/x/mobile` in `go.mod` for `gomobile bind` |
+
+- Channel methods: `platform`, `version`, `isEnrolled`, `server`, `login
+  {server, authkey, hostname}`, `logout`, `connect` (asks VPN permission;
+  returns false when refused), `disconnect`, `status`, `logs`.
+- Build: CI job "Android APK" runs `gomobile init`, `make android-core`
+  (NDK from `ANDROID_NDK_LATEST_HOME`), then `flutter build apk`
+  (split per ABI and universal). versionCode = MAJOR*10000+MINOR*100+PATCH.
+  Artifact `pkg-android` goes into the release.
+- Launcher icons: `python3 scripts/brand-icons.py` also writes the Android
+  `mipmap-*` icons and the adaptive icon.
+- APKs use the debug key. Not tested on a real device or emulator here:
+  only the Go core (netns test) and Flutter widget tests run in CI.
+- No foreground notification: the system binds the VpnService. Android may
+  still stop the app under memory pressure; add a notification if needed.
+- No EventChannel: the app polls `status` each second.
 
 ### Server deploy
 
@@ -200,7 +230,7 @@ app is a GUI app, also on Linux. OpenWrt stays Go + LuCI (no Flutter).
 | Version | Content |
 |---|---|
 | v0.3.0 | Done: OpenWrt `.ipk`/`.apk` + `luci-app-snatchpark` |
-| v0.5.0 | Flutter app (`apps/spvpn`) + `core/mobile` + Android: Kotlin `VpnService`, `.aar`, minSdk 24 (Android 7 car head units), phone/tablet/car layouts in one app, per-ABI and universal APK |
+| v0.5.0 | Done: Flutter GUI app + `core/mobile` + Android (`VpnService`, `.aar`, minSdk 24, phone/tablet/car layouts, per-ABI and universal APK) |
 | v0.6.0 | `core/localapi` + Windows: Go service with wintun, Flutter Windows app (UI + tray), MSI (WiX) on `windows-latest` |
 | v0.7.0 | iOS + macOS: Flutter app + Swift `NEPacketTunnelProvider` + Go xcframework, unsigned builds on `macos-latest` |
 | v0.8.0 | Flutter Linux GUI (required): package `spvpn-gui` (.deb, AppImage) on top of the `spvpn` daemon |

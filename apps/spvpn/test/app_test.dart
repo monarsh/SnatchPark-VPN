@@ -43,7 +43,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.calls, ['login']);
     expect(find.byType(NavigationBar), findsOneWidget);
-    expect(find.text('Disconnected'), findsWidgets);
+    expect(find.text('Disconnected'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('connect')));
     await tester.pumpAndSettle();

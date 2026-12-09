@@ -13,6 +13,36 @@ tests, commit and push to `main`. The `VERSION` change on `main` starts
 `.github/workflows/release.yml`. It creates tag `vX.Y.Z`, builds the files and
 publishes the GitHub release with this section as its notes.
 
+## v0.5.0 — 2026-12-09
+
+New platform: Android. The peer app is a Flutter GUI app.
+
+### Android
+- APKs for Android 7 (API 24) and later: `arm64-v8a`, `armeabi-v7a`,
+  `x86_64` and `universal`. One app for phone, tablet and car head unit.
+- The tunnel runs in the Go core (`core/mobile`, gomobile `.aar`) inside an
+  Android `VpnService`. Its UDP sockets stay outside the VPN (`protect`).
+- The APKs use a debug signing key. Sign them again for a store.
+
+### Flutter app
+- Screens: sign-in (server, auth key, device name), Status (connect,
+  counts, this device, routes), Peers (path direct/relay, latency), Settings
+  (account, logs, sign out).
+- Layouts: phone with a bottom bar; tablet and car with the web sidebar.
+  The car layout has larger buttons and menu rows.
+- Theme, logo and launcher icons are the same as the web UI.
+
+### Core
+- New `core/mobile`: Login, Start, Stop, Status, Logs, and a `Platform`
+  interface (Protect, Configure, Log) for the OS part.
+- New `engine.Enroll`, shared by the Linux CLI and the mobile core.
+
+### Tests
+- `test/mobile/run.sh`: the mobile core in a network namespace connects to a
+  Linux peer. It checks the direct path and pings both ways.
+- 6 Flutter tests: sign-in, connect, peers, sign out, tablet and car layouts.
+- OpenWrt test: retries the first rpcd status call.
+
 ## v0.4.3 — 2026-12-09
 
 Run the server on a machine that also hosts other systems.
