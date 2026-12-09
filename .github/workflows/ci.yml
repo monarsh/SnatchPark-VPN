@@ -28,6 +28,23 @@ jobs:
           cmp server/web/img/snatchpark-logo.png apps/spvpn/assets/brand/snatchpark-logo.png
           cmp server/web/img/snatchpark-icon.png apps/spvpn/assets/brand/snatchpark-icon.png
 
+  flutter:
+    name: Flutter app (analyze and test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/spvpn
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter --version
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
   e2e:
     name: End-to-end (network namespaces)
     runs-on: ubuntu-latest
