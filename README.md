@@ -12,6 +12,7 @@ peers, sites and local subnets.
 | Control server | `server/` | Web UI, admin API, peer API, STUN server, TURN relay, SQLite database |
 | Web UI | `server/web/` | Plain HTML/CSS/JS modules (same theme as Mainboard OTA), built into the server binary |
 | Peer core | `core/` | WireGuard (wireguard-go), NAT traversal (`magicsock`, `disco`), packet filter, site NAT |
+| Flutter app | `apps/spvpn/` | Peer app screens (theme, logo and widgets of the web UI); tunnel screens from v0.4.0 |
 | Linux peer | `clients/linux/` | `spvpn` CLI and daemon: .deb (Debian, Ubuntu, Mint), AppImage, tar.gz |
 
 Planned peer apps (see `handover.md`): one Flutter app for Android (phone,
@@ -53,7 +54,7 @@ Server, deployed from your machine over SSH (needs Go, ssh and sudo on the serve
 Server, from the package (Debian/Ubuntu):
 
 ```bash
-sudo apt install ./spvpn-server_0.2.3_amd64.deb
+sudo apt install ./spvpn-server_0.2.4_amd64.deb
 sudo nano /etc/spvpn/server.yaml        # set turn_public_ip
 sudo systemctl enable --now spvpn-server
 ```
@@ -68,7 +69,7 @@ Docker: `docker compose -f deploy/docker-compose.yml up -d` (image
 Peer (Linux):
 
 ```bash
-sudo apt install ./spvpn_0.2.3_amd64.deb
+sudo apt install ./spvpn_0.2.4_amd64.deb
 sudo spvpn login --server https://SERVER --authkey spk_...
 sudo systemctl enable --now spvpn
 spvpn status

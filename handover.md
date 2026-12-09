@@ -34,7 +34,7 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   Put no model names in code, commits or docs.
 - **Secrets:** never commit keys, passwords or a real `server.yaml`.
 
-## Current version: 0.2.3
+## Current version: 0.2.4
 
 Phase 1 is done: server, web UI, peer core, Linux peer, packages, Docker
 image, CI and release workflows. v0.2.0 adds:
@@ -46,6 +46,14 @@ image, CI and release workflows. v0.2.0 adds:
   (run from a local machine with `user@server`); `scripts/remote.sh` runs
   on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
 - **Release workflow** creates the tag from `VERSION`.
+- v0.2.4 adds the Flutter app theme (`apps/spvpn/lib/theme/`) and web-style
+  widgets (`apps/spvpn/lib/widgets/sp_widgets.dart`), with a style preview
+  screen and 4 widget tests. Change `sp_colors.dart` when `style.css`
+  `:root` changes. Flutter 3.50 moved Material to package `material_ui`:
+  import `package:material_ui/material_ui.dart`, not `flutter/material.dart`.
+  This container cannot download the Flutter SDK (blocked); CI job
+  "Flutter app" runs analyze and test. Push to the session branch first:
+  CI runs on `claude/**`.
 - v0.2.3 adds the Flutter app brand files: `apps/spvpn/assets/brand/`
   (made by `scripts/brand-icons.py` from the web logo) and
   `apps/spvpn/flutter_launcher_icons.yaml`. The app must use the same logo
@@ -170,6 +178,8 @@ clients/openwrt/    Go .ipk + LuCI (no Flutter)
   `clients/linux/cmd/spvpn/main.go` into a shared package. Add
   `POST /login`, `/up`, `/down`. Linux uses the unix socket. Windows uses
   `127.0.0.1` with a token file in `%ProgramData%`.
+- **Theme:** use `SpTheme.dark()` and the `Sp*` widgets. Wide screens use
+  the web sidebar; phones use a bottom bar (breakpoint 720 px).
 - **Logo and icon:** same as the web UI. Use `assets/brand/snatchpark-logo.png`
   in the app and run `dart run flutter_launcher_icons` for the platform icons.
   Use brand yellow `#FFD203` and the dark theme of the web UI.

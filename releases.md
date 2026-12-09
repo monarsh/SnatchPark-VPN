@@ -13,6 +13,28 @@ tests, commit and push to `main`. The `VERSION` change on `main` starts
 `.github/workflows/release.yml`. It creates tag `vX.Y.Z`, builds the files and
 publishes the GitHub release with this section as its notes.
 
+## v0.2.4 — 2026-12-09
+
+The Flutter app has the theme and style of the web UI. The tunnel screens
+come in v0.4.0, so this release changes nothing for users.
+
+### Flutter app (`apps/spvpn/`)
+- `lib/theme/sp_colors.dart`: the web UI colors and sizes
+  (`server/web/css/style.css`, `:root`): background `#1E1E1D`, cards
+  `#262626`, controls `#2E2E2E`, border `#3A3A3A`, accent `#FFE30A`, and
+  the ok/warn/danger/info colors.
+- `lib/theme/sp_theme.dart`: dark Material theme. Buttons, inputs, cards,
+  dialogs, toasts, navigation, switches and progress bars look like the web UI.
+- `lib/widgets/sp_widgets.dart`: `SpCard`, `SpStat`, `SpChip`,
+  `SpConnDot`, `SpBrand` (web logo), `SpPageHead`, `showSpToast`.
+- `lib/style_preview.dart`: one screen with all parts. Wide screens (tablet,
+  car, desktop) get the web sidebar; phones get a bottom bar.
+- Uses the `material_ui` package (Flutter 3.47 and later).
+
+### CI
+- New job: `flutter analyze` and `flutter test` (4 tests) on a GitHub-hosted runner.
+- CI also runs on `claude/**` branches, to test before a release.
+
 ## v0.2.3 — 2026-12-09
 
 The Flutter app uses the web UI logo and icon.
