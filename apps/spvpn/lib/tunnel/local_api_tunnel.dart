@@ -1,6 +1,8 @@
 // TunnelApi for desktop: the SnatchPark VPN service runs the tunnel and
-// answers a local HTTP API (core/localapi). Windows: 127.0.0.1:41112 with
-// the token in %ProgramData%\SnatchPark\localapi.token.
+// answers a local HTTP API (core/localapi).
+// Windows: 127.0.0.1:41112 with the token in %ProgramData%\SnatchPark\localapi.token.
+// Linux: the unix socket /run/spvpn/spvpn.sock, no token. The daemon checks
+// the caller: root and the group "snatchpark" can change the tunnel.
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,12 +11,30 @@ import 'tunnel_api.dart';
 class LocalApiTunnel implements TunnelApi {
   LocalApiTunnel({String? baseUrl, String? tokenPath, this.platformName = 'windows'})
       : baseUrl = baseUrl ?? 'http://127.0.0.1:41112',
-        tokenPath = tokenPath ?? _defaultTokenPath();
+        tokenPath = tokenPath ?? _defaultTokenPath(),
+        unixSocket = null;
+
+  /// The Linux daemon on its unix socket (no token).
+  LocalApiTunnel.unix({this.unixSocket = '/run/spvpn/spvpn.sock', this.platformName = 'linux'})
+      : baseUrl = 'http://spvpn',
+        tokenPath = null {
+    _http.connectionFactory = (uri, proxyHost, proxyPort) =>
+        Socket.startConnect(InternetAddress(unixSocket!, type: InternetAddressType.unix), 0);
+  }
 
   final String baseUrl;
-  final String tokenPath;
+  final String? tokenPath;
+  final String? unixSocket;
   final String platformName;
   final HttpClient _http = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+
+  String get _notRunning => unixSocket != null
+      ? 'The SnatchPark VPN service is not running. Start it: sudo systemctl enable --now spvpn'
+      : 'The SnatchPark VPN service is not running. Start it in Windows Services, or reinstall the app.';
+
+  String get _noAnswer => unixSocket != null
+      ? 'The SnatchPark VPN service does not answer. Restart it: sudo systemctl restart spvpn'
+      : 'The SnatchPark VPN service does not answer. Restart it in Windows Services.';
 
   static String _defaultTokenPath() {
     final pd = Platform.environment['ProgramData'] ?? r'C:\ProgramData';
@@ -22,15 +42,17 @@ class LocalApiTunnel implements TunnelApi {
   }
 
   Future<Map<String, dynamic>> _call(String method, String path, [Map<String, Object?>? body]) async {
-    final String token;
-    try {
-      token = (await File(tokenPath).readAsString()).trim();
-    } on FileSystemException {
-      throw const TunnelException('The SnatchPark VPN service is not running. Start it in Windows Services, or reinstall the app.');
+    String? token;
+    if (tokenPath != null) {
+      try {
+        token = (await File(tokenPath!).readAsString()).trim();
+      } on FileSystemException {
+        throw TunnelException(_notRunning);
+      }
     }
     try {
       final req = await _http.openUrl(method, Uri.parse('$baseUrl$path'));
-      req.headers.set('X-SPVPN-Token', token);
+      if (token != null) req.headers.set('X-SPVPN-Token', token);
       req.headers.contentType = ContentType.json;
       if (body != null) req.write(jsonEncode(body));
       final res = await req.close().timeout(const Duration(seconds: 60));
@@ -40,8 +62,12 @@ class LocalApiTunnel implements TunnelApi {
         throw TunnelException('${data['error'] ?? 'error ${res.statusCode}'}');
       }
       return data;
-    } on SocketException {
-      throw const TunnelException('The SnatchPark VPN service does not answer. Restart it in Windows Services.');
+    } on SocketException catch (e) {
+      // A missing socket file: the daemon does not run.
+      if (unixSocket != null && FileSystemEntity.typeSync(unixSocket!) == FileSystemEntityType.notFound) {
+        throw TunnelException(_notRunning);
+      }
+      throw TunnelException(e.osError?.errorCode == 13 ? 'Permission denied on $unixSocket.' : _noAnswer);
     }
   }
 

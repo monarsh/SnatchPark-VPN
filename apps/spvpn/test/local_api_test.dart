@@ -5,14 +5,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:spvpn/tunnel/local_api_tunnel.dart';
 import 'package:spvpn/tunnel/tunnel_api.dart';
 
-// A stand-in for core/localapi: checks the token and keeps a small state.
-Future<HttpServer> fakeService(String token) async {
+// A stand-in for core/localapi: checks the token (when given) and keeps a
+// small state. unixPath: listen on a unix socket, as the Linux daemon does.
+Future<HttpServer> fakeService(String? token, {String? unixPath}) async {
   var enrolled = false;
   var up = false;
-  final srv = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  final srv = unixPath == null
+      ? await HttpServer.bind(InternetAddress.loopbackIPv4, 0)
+      : await HttpServer.bind(InternetAddress(unixPath, type: InternetAddressType.unix), 0);
   srv.listen((req) async {
     final res = req.response..headers.contentType = ContentType.json;
-    if (req.headers.value('X-SPVPN-Token') != token) {
+    if (token != null && req.headers.value('X-SPVPN-Token') != token) {
       res.statusCode = 401;
       res.write(jsonEncode({'error': 'bad or missing token'}));
       await res.close();
@@ -95,7 +98,32 @@ void main() {
   });
 
   test('wrong token: error from the service', () async {
-    File(api.tokenPath).writeAsStringSync('bad');
+    File(api.tokenPath!).writeAsStringSync('bad');
     expect(api.status(), throwsA(isA<TunnelException>().having((e) => e.message, 'message', contains('token'))));
   });
+
+  group('unix socket (Linux daemon)', () {
+    test('login, connect, status, logout over the socket', () async {
+      final sock = '${dir.path}/spvpn.sock';
+      final us = await fakeService(null, unixPath: sock);
+      final u = LocalApiTunnel.unix(unixSocket: sock);
+      try {
+        expect(await u.platform(), 'linux');
+        expect(await u.isEnrolled(), isFalse);
+        expect(await u.login(server: 'https://vpn.example.com', authKey: 'spk_x'), 'approved');
+        expect((await u.status()).overlayIp, '100.64.0.7');
+        await u.disconnect();
+        expect((await u.status()).running, isFalse);
+        await u.logout();
+        expect(await u.isEnrolled(), isFalse);
+      } finally {
+        await us.close(force: true);
+      }
+    });
+
+    test('no socket: the daemon is not running', () async {
+      final u = LocalApiTunnel.unix(unixSocket: '${dir.path}/none.sock');
+      expect(u.status(), throwsA(isA<TunnelException>().having((e) => e.message, 'message', contains('systemctl enable --now spvpn'))));
+    });
+  }, skip: Platform.isWindows ? 'no unix sockets' : null);
 }

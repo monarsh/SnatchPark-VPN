@@ -1,6 +1,7 @@
 // SnatchPark VPN peer app. The GUI follows the web UI theme.
 // Android: the Go core through the "spvpn/tunnel" channel.
 // Windows: the SnatchPark VPN service through its local API.
+// Linux: the spvpn daemon through its local API on a unix socket.
 import 'dart:io' show Platform;
 
 import 'package:material_ui/material_ui.dart';
@@ -16,7 +17,12 @@ void main() => runApp(SpApp(api: tunnelForPlatform()));
 
 /// Android: the Go core in the app (platform channel).
 /// Windows: the SnatchPark VPN service (local API).
-TunnelApi tunnelForPlatform() => Platform.isWindows ? LocalApiTunnel() : ChannelTunnel();
+/// Linux: the spvpn daemon (local API on /run/spvpn/spvpn.sock).
+TunnelApi tunnelForPlatform() {
+  if (Platform.isWindows) return LocalApiTunnel();
+  if (Platform.isLinux) return LocalApiTunnel.unix(unixSocket: Platform.environment['SPVPN_SOCKET'] ?? '/run/spvpn/spvpn.sock');
+  return ChannelTunnel();
+}
 
 class SpApp extends StatefulWidget {
   const SpApp({super.key, required this.api, this.pollEvery = const Duration(seconds: 1)});

@@ -31,6 +31,9 @@ type Config struct {
 	Open func(logf func(string, ...any)) (tun.Device, engine.Router, error)
 	// Logf gets each log line too (for example the Windows event log or stderr).
 	Logf func(string, ...any)
+	// DefaultUp: bring the tunnel up when no prefs are saved yet (Linux:
+	// "spvpn login" then the service starts the tunnel, as before).
+	DefaultUp bool
 }
 
 // Service owns the engine. It is safe for concurrent use.
@@ -58,11 +61,45 @@ type prefs struct {
 }
 
 func (s *Service) loadPrefs() prefs {
-	var p prefs
+	p := prefs{WantUp: s.cfg.DefaultUp}
 	if b, err := os.ReadFile(s.cfg.PrefsPath); err == nil {
 		_ = json.Unmarshal(b, &p)
 	}
 	return p
+}
+
+// Watch starts the tunnel when the peer becomes enrolled (for example by
+// "spvpn login", which writes the state file) and the user wants it up.
+// It returns when ctx ends.
+func (s *Service) Watch(ctx context.Context, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	waiting := false
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		s.mu.Lock()
+		idle := s.eng == nil && s.wantUp
+		s.mu.Unlock()
+		if !idle {
+			waiting = false
+			continue
+		}
+		if !s.enrolled() {
+			if !waiting {
+				s.logf("not enrolled yet: sign in (spvpn login --server URL --authkey KEY, or the app)")
+				waiting = true
+			}
+			continue
+		}
+		waiting = false
+		if err := s.start(); err != nil {
+			s.logf("start: %v", err)
+		}
+	}
 }
 
 func (s *Service) savePrefs() {

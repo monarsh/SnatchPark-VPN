@@ -38,7 +38,11 @@ func NewToken() string {
 //
 // Each request needs the token (when token is not empty). Requests with an
 // Origin header are refused, so a web page cannot call the API.
-func Handler(s *Service, token string) http.Handler {
+func Handler(s *Service, token string, opts ...Option) http.Handler {
+	var o options
+	for _, f := range opts {
+		f(&o)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /status", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, s.Status())
@@ -93,8 +97,27 @@ func Handler(s *Service, token string) http.Handler {
 			writeErr(w, http.StatusUnauthorized, errors.New("bad or missing token"))
 			return
 		}
+		if o.authorize != nil {
+			if err := o.authorize(r, r.Method != http.MethodGet); err != nil {
+				writeErr(w, http.StatusForbidden, err)
+				return
+			}
+		}
 		mux.ServeHTTP(w, r)
 	})
+}
+
+// Option changes the Handler.
+type Option func(*options)
+
+type options struct {
+	authorize func(r *http.Request, write bool) error
+}
+
+// WithAuthorize checks each request. write is true for requests that change
+// the tunnel (login, up, down, logout). An error answers 403 with its text.
+func WithAuthorize(f func(r *http.Request, write bool) error) Option {
+	return func(o *options) { o.authorize = f }
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

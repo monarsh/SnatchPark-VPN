@@ -2,14 +2,19 @@
 // AppImage) and OpenWrt.
 //
 //	spvpn login --server URL --authkey KEY   enroll this device
+//	spvpn up | down                          start or stop the tunnel
 //	spvpn daemon                             run the tunnel (systemd service)
 //	spvpn status                             show peers and paths
 //	spvpn logout                             forget the enrollment
+//
+// The daemon serves the local API (core/localapi) on its unix socket: the
+// CLI, the Flutter GUI (spvpn-gui) and LuCI use it.
 package main
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -17,18 +22,22 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"os/user"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"text/tabwriter"
 	"time"
 
+	"golang.org/x/sys/unix"
 	"golang.zx2c4.com/wireguard/tun"
 
 	"github.com/monarsh/snatchpark-vpn/clients/linux/router"
-	"github.com/monarsh/snatchpark-vpn/core/control"
 	"github.com/monarsh/snatchpark-vpn/core/engine"
+	"github.com/monarsh/snatchpark-vpn/core/localapi"
 )
 
 var version = "dev"
@@ -62,12 +71,15 @@ func usage() {
 
 Usage:
   spvpn login --server URL --authkey KEY [--hostname NAME]
+  spvpn up | down              start or stop the tunnel (the daemon keeps it)
   spvpn daemon [--tun spvpn0] [--port 41641]
   spvpn status [--json]
+  spvpn logs
   spvpn logout
   spvpn version
 
 Common flags: --state %s --socket %s
+Root, or members of the group "snatchpark", can change the tunnel.
 `, version, defaultState, defaultSocket)
 }
 
@@ -79,7 +91,13 @@ func main() {
 	cmd, args := os.Args[1], os.Args[2:]
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
 	statePath := fs.String("state", envOr("SPVPN_STATE", defaultState), "state file")
-	socketPath := fs.String("socket", envOr("SPVPN_SOCKET", defaultSocket), "status socket")
+	socketPath := fs.String("socket", envOr("SPVPN_SOCKET", defaultSocket), "daemon socket")
+	// stateSet: --state was given, so the CLI writes that file itself.
+	stateSet := func() bool {
+		set := os.Getenv("SPVPN_STATE") != ""
+		fs.Visit(func(f *flag.Flag) { set = set || f.Name == "state" })
+		return set
+	}
 	var err error
 	switch cmd {
 	case "login", "up":
@@ -87,22 +105,37 @@ func main() {
 		key := fs.String("authkey", "", "auth key from the web UI (Auth Keys page)")
 		host := fs.String("hostname", "", "name of this device (default: system hostname)")
 		_ = fs.Parse(args)
-		err = login(*statePath, *server, *key, *host)
+		if cmd == "up" && *server == "" && *key == "" {
+			err = client(*socketPath).Do("POST", "/up", nil, nil)
+			if err == nil {
+				fmt.Println("Tunnel up.")
+			}
+			break
+		}
+		err = login(*statePath, *socketPath, stateSet(), *server, *key, *host)
+	case "down":
+		_ = fs.Parse(args)
+		if err = client(*socketPath).Do("POST", "/down", nil, nil); err == nil {
+			fmt.Println("Tunnel down. Start it again: spvpn up")
+		}
 	case "daemon":
 		dev := fs.String("tun", "spvpn0", "TUN device name")
 		port := fs.Uint("port", 41641, "UDP port (0 = random)")
 		_ = fs.Parse(args)
 		err = daemon(*statePath, *socketPath, *dev, uint16(*port))
 	case "status":
-		asJSON := fs.Bool("json", false, "print JSON")
+		asJSON := fs.Bool("json", false, "print JSON (the engine status; error when the tunnel is down)")
 		_ = fs.Parse(args)
 		err = status(*socketPath, *asJSON)
-	case "logout", "down":
+	case "logs":
 		_ = fs.Parse(args)
-		err = os.Remove(*statePath)
-		if err == nil {
-			fmt.Println("Logged out. Restart the service:", restartHint)
+		var l struct{ Lines []string }
+		if err = client(*socketPath).Do("GET", "/logs", nil, &l); err == nil {
+			fmt.Println(strings.Join(l.Lines, "\n"))
 		}
+	case "logout":
+		_ = fs.Parse(args)
+		err = logout(*statePath, *socketPath, stateSet())
 	case "version", "--version", "-v":
 		fmt.Println(version)
 	default:
@@ -136,9 +169,42 @@ func osName() string {
 	return runtime.GOOS + "/" + runtime.GOARCH
 }
 
-func login(statePath, server, key, host string) error {
+// client calls the daemon over its unix socket.
+func client(socketPath string) *localapi.Client {
+	return &localapi.Client{
+		Base: "http://spvpn",
+		HTTP: &http.Client{
+			Timeout: 60 * time.Second,
+			Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				return (&net.Dialer{}).DialContext(ctx, "unix", socketPath)
+			}},
+		},
+	}
+}
+
+// daemonUp reports whether a daemon answers on the socket.
+func daemonUp(socketPath string) bool {
+	c, err := net.DialTimeout("unix", socketPath, time.Second)
+	if err != nil {
+		return false
+	}
+	c.Close()
+	return true
+}
+
+func login(statePath, socketPath string, stateSet bool, server, key, host string) error {
 	if server == "" || key == "" {
 		return fmt.Errorf("--server and --authkey are required")
+	}
+	// A running daemon enrolls itself (also for users in the group snatchpark).
+	if !stateSet && daemonUp(socketPath) {
+		var res localapi.LoginResult
+		err := client(socketPath).Do("POST", "/login", map[string]string{"server": server, "authkey": key, "hostname": host}, &res)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Enrolled as peer %d: %s\n", res.PeerID, res.Message)
+		return nil
 	}
 	if host == "" {
 		host, _ = os.Hostname()
@@ -153,7 +219,27 @@ func login(statePath, server, key, host string) error {
 	if !res.Approved {
 		fmt.Println("An admin must approve this peer in the web UI (Peers page).")
 	}
-	fmt.Println("Start the tunnel:", startHint)
+	if daemonUp(socketPath) {
+		_ = client(socketPath).Do("POST", "/up", nil, nil)
+		fmt.Println("The daemon starts the tunnel.")
+	} else {
+		fmt.Println("Start the tunnel:", startHint)
+	}
+	return nil
+}
+
+func logout(statePath, socketPath string, stateSet bool) error {
+	if !stateSet && daemonUp(socketPath) {
+		if err := client(socketPath).Do("POST", "/logout", nil, nil); err != nil {
+			return err
+		}
+		fmt.Println("Logged out.")
+		return nil
+	}
+	if err := os.Remove(statePath); err != nil {
+		return err
+	}
+	fmt.Println("Logged out. Restart the service:", restartHint)
 	return nil
 }
 
@@ -162,95 +248,126 @@ func daemon(statePath, socketPath, dev string, port uint16) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// Wait for a login (the service can start before it).
-	var st *engine.State
-	for {
-		var err error
-		st, err = engine.LoadState(statePath)
-		if err != nil {
-			return err
-		}
-		if st.NodeToken != "" {
-			break
-		}
-		log.Printf("not enrolled yet: run spvpn login --server URL --authkey KEY")
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-time.After(10 * time.Second):
-		}
-	}
-
-	tdev, err := tun.CreateTUN(dev, 1280)
-	if err != nil {
-		return fmt.Errorf("create TUN %s (run as root): %w", dev, err)
-	}
-	name, _ := tdev.Name()
-	rt := router.New(name, log.Printf)
-	host := st.Hostname
-	if host == "" {
-		host, _ = os.Hostname()
-	}
-	e, err := engine.New(engine.Config{
-		State: st, TUN: tdev, Router: rt, ListenPort: port,
-		Hostname: host, OS: osName(), Version: version, Logf: log.Printf,
+	s := localapi.NewService(localapi.Config{
+		StatePath: statePath,
+		PrefsPath: filepath.Join(filepath.Dir(statePath), "prefs.json"),
+		OS:        osName(), Version: version, ListenPort: port, DefaultUp: true,
+		Open: func(logf func(string, ...any)) (tun.Device, engine.Router, error) {
+			tdev, err := tun.CreateTUN(dev, 1280)
+			if err != nil {
+				return nil, nil, fmt.Errorf("create TUN %s (run as root): %w", dev, err)
+			}
+			name, _ := tdev.Name()
+			return tdev, router.New(name, logf), nil
+		},
+		Logf: log.Printf,
 	})
+	log.Printf("spvpn %s: daemon, socket %s", version, socketPath)
+	s.Start()
+	go s.Watch(ctx, 5*time.Second)
+
+	_ = os.MkdirAll(filepath.Dir(socketPath), 0o755)
+	_ = os.Remove(socketPath)
+	ln, err := net.Listen("unix", socketPath)
 	if err != nil {
-		tdev.Close()
-		return err
+		s.Close()
+		return fmt.Errorf("socket %s: %w", socketPath, err)
 	}
-	defer e.Close()
-	log.Printf("spvpn %s: peer %d, server %s, device %s", version, st.PeerID, st.Server, name)
-
-	stopSock := serveStatus(socketPath, e)
-	defer stopSock()
-
-	err = e.Run(ctx)
-	if err == control.ErrUnauthorized {
-		log.Printf("the server refused this peer (deleted?): run spvpn login again")
-		return err
+	// Everyone can read the status; authorize() checks changes.
+	_ = os.Chmod(socketPath, 0o666)
+	srv := &http.Server{
+		Handler:           localapi.Handler(s, "", localapi.WithAuthorize(authorize)),
+		ReadHeaderTimeout: 5 * time.Second,
+		ConnContext:       withPeerCred,
 	}
-	return nil
+	go func() {
+		<-ctx.Done()
+		_ = srv.Close()
+	}()
+	err = srv.Serve(ln)
+	s.Close()
+	_ = os.Remove(socketPath)
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
 }
 
-func serveStatus(path string, e *engine.Engine) func() {
-	_ = os.MkdirAll(filepath.Dir(path), 0o755)
-	_ = os.Remove(path)
-	ln, err := net.Listen("unix", path)
-	if err != nil {
-		log.Printf("status socket: %v", err)
-		return func() {}
+type credKey struct{}
+
+// withPeerCred stores the caller's uid and gid (SO_PEERCRED).
+func withPeerCred(ctx context.Context, c net.Conn) context.Context {
+	uc, ok := c.(*net.UnixConn)
+	if !ok {
+		return ctx
 	}
-	_ = os.Chmod(path, 0o600)
-	mux := http.NewServeMux()
-	mux.HandleFunc("/status", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(e.Status())
+	raw, err := uc.SyscallConn()
+	if err != nil {
+		return ctx
+	}
+	var cred *unix.Ucred
+	_ = raw.Control(func(fd uintptr) {
+		cred, _ = unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED)
 	})
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
-	go func() { _ = srv.Serve(ln) }()
-	return func() { _ = srv.Close(); _ = os.Remove(path) }
+	if cred == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, credKey{}, cred)
+}
+
+const operatorGroup = "snatchpark"
+
+// authorize lets root and members of the group snatchpark change the tunnel.
+func authorize(r *http.Request, write bool) error {
+	if !write {
+		return nil
+	}
+	cred, _ := r.Context().Value(credKey{}).(*unix.Ucred)
+	if cred == nil {
+		return errors.New("permission denied: unknown caller")
+	}
+	if cred.Uid == 0 {
+		return nil
+	}
+	if g, err := user.LookupGroup(operatorGroup); err == nil {
+		gid := g.Gid
+		if strconv.Itoa(int(cred.Gid)) == gid {
+			return nil
+		}
+		if u, err := user.LookupId(strconv.Itoa(int(cred.Uid))); err == nil {
+			if ids, err := u.GroupIds(); err == nil && slices.Contains(ids, gid) {
+				return nil
+			}
+		}
+	}
+	return errors.New(`permission denied: run as root, or add your user to the group "snatchpark" (sudo usermod -aG snatchpark $USER, then log out and in)`)
 }
 
 func status(socketPath string, asJSON bool) error {
-	c := &http.Client{
-		Timeout: 5 * time.Second,
-		Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "unix", socketPath)
-		}},
-	}
-	res, err := c.Get("http://spvpn/status")
-	if err != nil {
+	var st localapi.State
+	if err := client(socketPath).Do("GET", "/status", nil, &st); err != nil {
 		return fmt.Errorf("daemon not running? (%v)", err)
 	}
-	defer res.Body.Close()
-	var s engine.Status
-	if err := json.NewDecoder(res.Body).Decode(&s); err != nil {
-		return err
-	}
+	s := st.Status
 	if asJSON {
+		if s == nil {
+			return errors.New("the tunnel is down")
+		}
 		b, _ := json.MarshalIndent(s, "", "  ")
 		fmt.Println(string(b))
+		return nil
+	}
+	switch {
+	case !st.Enrolled:
+		fmt.Println("State:      not enrolled: spvpn login --server URL --authkey KEY")
+	case s == nil:
+		fmt.Println("State:      down: spvpn up")
+	}
+	if st.Error != "" {
+		fmt.Printf("Error:      %s\n", st.Error)
+	}
+	if s == nil {
+		fmt.Printf("Server:     %s\n", orDash(st.Server))
 		return nil
 	}
 	fmt.Printf("Server:     %s\n", s.Server)

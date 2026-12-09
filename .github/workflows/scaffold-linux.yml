@@ -1,0 +1,25 @@
+name: Scaffold Linux (temporary)
+on:
+  push:
+    branches: [claude/confident-goodall-dk1aby]
+    paths: [.github/workflows/scaffold-linux.yml]
+jobs:
+  scaffold:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/spvpn
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build libgtk-3-dev
+      - run: flutter create --platforms=linux --org com.snatchpark --project-name spvpn .
+      - run: git status --short
+      - run: flutter build linux --release
+      - run: ls -la build/linux/x64/release/bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-scaffold
+          path: apps/spvpn/linux

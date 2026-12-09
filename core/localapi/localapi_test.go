@@ -108,3 +108,27 @@ func TestRing(t *testing.T) {
 		t.Fatalf("ring: %q", got)
 	}
 }
+
+func TestAuthorizeAndDefaultUp(t *testing.T) {
+	s := newTestService(t)
+	h := Handler(s, "", WithAuthorize(func(_ *http.Request, write bool) error {
+		if write {
+			return errors.New("read only")
+		}
+		return nil
+	}))
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	c := &Client{Base: srv.URL}
+	if err := c.Do("GET", "/status", nil, nil); err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if err := c.Do("POST", "/down", nil, nil); err == nil || err.Error() != "read only" {
+		t.Fatalf("write: %v", err)
+	}
+	cfg := s.cfg
+	cfg.DefaultUp = true
+	if !NewService(cfg).Status().WantUp {
+		t.Fatal("DefaultUp without prefs")
+	}
+}
