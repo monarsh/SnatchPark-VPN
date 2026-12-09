@@ -1,0 +1,25 @@
+name: spvpn
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: net
+priority: optional
+maintainer: SnatchPark <noreply@snatchpark.com>
+description: |
+  SnatchPark VPN peer. Peer-to-peer WireGuard mesh with NAT traversal
+  (STUN, UDP hole punching) and a TURN relay fallback. Debian, Ubuntu, Linux Mint.
+homepage: https://github.com/monarsh/SnatchPark-VPN
+license: Proprietary
+depends:
+  - iproute2
+recommends:
+  - nftables
+contents:
+  - src: build/pkg/spvpn
+    dst: /usr/bin/spvpn
+    file_info: { mode: 0755 }
+  - src: packaging/spvpn.service
+    dst: /lib/systemd/system/spvpn.service
+scripts:
+  postinstall: packaging/client-postinstall.sh
+  preremove: packaging/client-preremove.sh

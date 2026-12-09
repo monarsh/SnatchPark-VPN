@@ -1,0 +1,294 @@
+// Command spvpn is the SnatchPark VPN peer for Linux (Debian, Ubuntu, Mint,
+// AppImage) and OpenWrt.
+//
+//	spvpn login --server URL --authkey KEY   enroll this device
+//	spvpn daemon                             run the tunnel (systemd service)
+//	spvpn status                             show peers and paths
+//	spvpn logout                             forget the enrollment
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"syscall"
+	"text/tabwriter"
+	"time"
+
+	"golang.zx2c4.com/wireguard/tun"
+
+	"github.com/monarsh/snatchpark-vpn/clients/linux/router"
+	"github.com/monarsh/snatchpark-vpn/core/control"
+	"github.com/monarsh/snatchpark-vpn/core/disco"
+	"github.com/monarsh/snatchpark-vpn/core/engine"
+	"github.com/monarsh/snatchpark-vpn/pkg/proto"
+)
+
+var version = "dev"
+
+const (
+	defaultState  = "/var/lib/spvpn/state.json"
+	defaultSocket = "/run/spvpn/spvpn.sock"
+)
+
+func usage() {
+	fmt.Fprintf(os.Stderr, `spvpn %s - SnatchPark VPN peer
+
+Usage:
+  spvpn login --server URL --authkey KEY [--hostname NAME]
+  spvpn daemon [--tun spvpn0] [--port 41641]
+  spvpn status [--json]
+  spvpn logout
+  spvpn version
+
+Common flags: --state %s --socket %s
+`, version, defaultState, defaultSocket)
+}
+
+func main() {
+	if len(os.Args) < 2 {
+		usage()
+		os.Exit(2)
+	}
+	cmd, args := os.Args[1], os.Args[2:]
+	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
+	statePath := fs.String("state", envOr("SPVPN_STATE", defaultState), "state file")
+	socketPath := fs.String("socket", envOr("SPVPN_SOCKET", defaultSocket), "status socket")
+	var err error
+	switch cmd {
+	case "login", "up":
+		server := fs.String("server", "", "control server URL, for example https://vpn.example.com")
+		key := fs.String("authkey", "", "auth key from the web UI (Auth Keys page)")
+		host := fs.String("hostname", "", "name of this device (default: system hostname)")
+		_ = fs.Parse(args)
+		err = login(*statePath, *server, *key, *host)
+	case "daemon":
+		dev := fs.String("tun", "spvpn0", "TUN device name")
+		port := fs.Uint("port", 41641, "UDP port (0 = random)")
+		_ = fs.Parse(args)
+		err = daemon(*statePath, *socketPath, *dev, uint16(*port))
+	case "status":
+		asJSON := fs.Bool("json", false, "print JSON")
+		_ = fs.Parse(args)
+		err = status(*socketPath, *asJSON)
+	case "logout", "down":
+		_ = fs.Parse(args)
+		err = os.Remove(*statePath)
+		if err == nil {
+			fmt.Println("Logged out. Restart the service: sudo systemctl restart spvpn")
+		}
+	case "version", "--version", "-v":
+		fmt.Println(version)
+	default:
+		usage()
+		os.Exit(2)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+}
+
+func envOr(k, d string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return d
+}
+
+func osName() string {
+	if b, err := os.ReadFile("/etc/openwrt_release"); err == nil && len(b) > 0 {
+		return "openwrt"
+	}
+	if b, err := os.ReadFile("/etc/os-release"); err == nil {
+		for _, l := range strings.Split(string(b), "\n") {
+			if v, ok := strings.CutPrefix(l, "PRETTY_NAME="); ok {
+				return strings.Trim(v, `"`)
+			}
+		}
+	}
+	return runtime.GOOS + "/" + runtime.GOARCH
+}
+
+func login(statePath, server, key, host string) error {
+	if server == "" || key == "" {
+		return fmt.Errorf("--server and --authkey are required")
+	}
+	st, err := engine.LoadState(statePath)
+	if err != nil {
+		return err
+	}
+	st.EnsureKeys()
+	if host == "" {
+		host, _ = os.Hostname()
+	}
+	pub, err := engine.PublicKey(st.PrivateKey)
+	if err != nil {
+		return err
+	}
+	dpriv, err := disco.ParseKey(st.DiscoPrivate)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	res, err := control.New(server).Register(ctx, proto.RegisterRequest{
+		AuthKey: key, NodeKey: pub, DiscoKey: disco.Public(dpriv).String(),
+		Hostname: host, OS: osName(), Version: version,
+	})
+	if err != nil {
+		return err
+	}
+	st.Server = strings.TrimRight(server, "/")
+	st.PeerID = res.PeerID
+	st.NodeToken = res.NodeToken
+	st.Hostname = host
+	if err := engine.SaveState(statePath, st); err != nil {
+		return err
+	}
+	fmt.Printf("Enrolled as peer %d.\n", res.PeerID)
+	if !res.Approved {
+		fmt.Println("An admin must approve this peer in the web UI (Peers page).")
+	}
+	fmt.Println("Start the tunnel: sudo systemctl enable --now spvpn  (or: sudo spvpn daemon)")
+	return nil
+}
+
+func daemon(statePath, socketPath, dev string, port uint16) error {
+	log.SetFlags(log.LstdFlags)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// Wait for a login (the service can start before it).
+	var st *engine.State
+	for {
+		var err error
+		st, err = engine.LoadState(statePath)
+		if err != nil {
+			return err
+		}
+		if st.NodeToken != "" {
+			break
+		}
+		log.Printf("not enrolled yet: run spvpn login --server URL --authkey KEY")
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(10 * time.Second):
+		}
+	}
+
+	tdev, err := tun.CreateTUN(dev, 1280)
+	if err != nil {
+		return fmt.Errorf("create TUN %s (run as root): %w", dev, err)
+	}
+	name, _ := tdev.Name()
+	rt := router.New(name, log.Printf)
+	host := st.Hostname
+	if host == "" {
+		host, _ = os.Hostname()
+	}
+	e, err := engine.New(engine.Config{
+		State: st, TUN: tdev, Router: rt, ListenPort: port,
+		Hostname: host, OS: osName(), Version: version, Logf: log.Printf,
+	})
+	if err != nil {
+		tdev.Close()
+		return err
+	}
+	defer e.Close()
+	log.Printf("spvpn %s: peer %d, server %s, device %s", version, st.PeerID, st.Server, name)
+
+	stopSock := serveStatus(socketPath, e)
+	defer stopSock()
+
+	err = e.Run(ctx)
+	if err == control.ErrUnauthorized {
+		log.Printf("the server refused this peer (deleted?): run spvpn login again")
+		return err
+	}
+	return nil
+}
+
+func serveStatus(path string, e *engine.Engine) func() {
+	_ = os.MkdirAll(filepath.Dir(path), 0o755)
+	_ = os.Remove(path)
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		log.Printf("status socket: %v", err)
+		return func() {}
+	}
+	_ = os.Chmod(path, 0o600)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/status", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(e.Status())
+	})
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	go func() { _ = srv.Serve(ln) }()
+	return func() { _ = srv.Close(); _ = os.Remove(path) }
+}
+
+func status(socketPath string, asJSON bool) error {
+	c := &http.Client{
+		Timeout: 5 * time.Second,
+		Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", socketPath)
+		}},
+	}
+	res, err := c.Get("http://spvpn/status")
+	if err != nil {
+		return fmt.Errorf("daemon not running? (%v)", err)
+	}
+	defer res.Body.Close()
+	var s engine.Status
+	if err := json.NewDecoder(res.Body).Decode(&s); err != nil {
+		return err
+	}
+	if asJSON {
+		b, _ := json.MarshalIndent(s, "", "  ")
+		fmt.Println(string(b))
+		return nil
+	}
+	fmt.Printf("Server:     %s\n", s.Server)
+	fmt.Printf("This peer:  %s  %s\n", s.Name, s.OverlayIP)
+	if !s.Approved {
+		fmt.Printf("State:      waiting for approval. %s\n", s.Message)
+	}
+	fmt.Printf("Endpoints:  %s\n", strings.Join(s.Endpoints, " "))
+	fmt.Printf("Relay:      %s\n", orDash(s.RelayAddr))
+	fmt.Printf("Routes:     %s\n", orDash(strings.Join(s.Routes, " ")))
+	for _, m := range s.SiteNAT {
+		fmt.Printf("Site NAT:   %s <-> %s\n", m.Mapped, m.Real)
+	}
+	if s.LastError != "" {
+		fmt.Printf("Error:      %s\n", s.LastError)
+	}
+	fmt.Printf("Traffic:    rx %d B, tx %d B, dropped %d packets\n\n", s.RxBytes, s.TxBytes, s.Dropped)
+	tw := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
+	fmt.Fprintln(tw, "PEER\tOVERLAY IP\tALLOWED\tPATH\tADDRESS\tLATENCY")
+	for _, p := range s.Peers {
+		lat := "-"
+		if p.LatencyMS > 0 {
+			lat = fmt.Sprintf("%dms", p.LatencyMS)
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", p.Name, p.OverlayIP, strings.Join(p.AllowedIPs, ","), orDash(p.Path), orDash(p.Addr), lat)
+	}
+	return tw.Flush()
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}

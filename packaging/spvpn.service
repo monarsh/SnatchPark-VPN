@@ -1,0 +1,18 @@
+[Unit]
+Description=SnatchPark VPN peer
+Documentation=https://github.com/monarsh/SnatchPark-VPN
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/spvpn daemon
+Restart=always
+RestartSec=5
+# The daemon creates the TUN device and sets routes and NAT.
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
+StateDirectory=spvpn
+RuntimeDirectory=spvpn
+
+[Install]
+WantedBy=multi-user.target

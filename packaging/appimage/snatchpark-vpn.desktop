@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=SnatchPark VPN
+Comment=SnatchPark VPN peer
+Exec=spvpn
+Icon=snatchpark-vpn
+Terminal=true
+Categories=Network;

@@ -1,0 +1,38 @@
+# SnatchPark VPN server configuration.
+
+# Web UI and API. Put a TLS proxy (Caddy, nginx) in front, or set tls_cert/tls_key.
+listen: ":8080"
+tls_cert: ""
+tls_key: ""
+# URL path prefix when the proxy serves the UI under a path, for example "/vpn".
+base_path: ""
+
+db_path: "/var/lib/spvpn-server/spvpn.db"
+
+# Overlay addresses for peers.
+overlay_cidr: "100.64.0.0/16"
+# Mapped ranges for site subnets, tried in order. A /8 site LAN (10.0.0.0/8)
+# needs a /8 block: 240.0.0.0/4 has 16 of them. Windows and Apple devices do
+# not route 240.0.0.0/4: for sites they must reach, use smaller LAN ranges
+# (they fit in 100.96.0.0/11) or set the mapped CIDR by hand.
+mapped_pools:
+  - "100.96.0.0/11"
+  - "240.0.0.0/4"
+
+# STUN server and TURN relay (UDP). Open this port and the relay ports.
+stun_listen: ":3478"
+turn_enabled: true
+# Public IP of this server. Peers relay through it.
+turn_public_ip: ""
+# Host name or IP peers use for STUN/TURN (default: turn_public_ip, then the web host).
+public_host: ""
+turn_realm: "snatchpark"
+# Empty = a random secret kept in the database.
+turn_secret: ""
+turn_min_port: 49160
+turn_max_port: 49360
+
+# Sign admins out after this many idle minutes (0 = off).
+idle_minutes: 30
+# Approve peers enrolled with any key without an admin (keys can also be pre-approved).
+auto_approve: false

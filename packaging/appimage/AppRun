@@ -1,0 +1,10 @@
+#!/bin/sh
+# SnatchPark VPN AppImage. Examples:
+#   sudo ./SnatchPark-VPN.AppImage login --server https://vpn.example.com --authkey KEY
+#   sudo ./SnatchPark-VPN.AppImage daemon
+#   sudo ./SnatchPark-VPN.AppImage status
+HERE=$(dirname "$(readlink -f "$0")")
+if [ $# -eq 0 ]; then
+  exec "$HERE/usr/bin/spvpn" status
+fi
+exec "$HERE/usr/bin/spvpn" "$@"

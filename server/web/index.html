@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SnatchPark VPN</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" type="image/png" href="img/snatchpark-icon.png">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <img class="brand-logo" src="img/snatchpark-logo.png" alt="Snatch Park">
+      <div class="brand-text">
+        <strong>SnatchPark</strong>
+        <span>VPN Network</span>
+      </div>
+    </div>
+    <nav class="nav" id="main-nav">
+      <a href="#/dashboard" data-route="dashboard">Dashboard</a>
+      <a href="#/peers" data-route="peers">Peers</a>
+      <a href="#/sites" data-route="sites">Sites &amp; Subnets</a>
+      <a href="#/groups" data-route="groups">Groups</a>
+      <a href="#/rules" data-route="rules">Access Rules</a>
+      <a href="#/authkeys" data-route="authkeys">Auth Keys</a>
+      <a href="#/setting" data-route="setting" id="nav-setting">Settings</a>
+      <a href="#/audit" data-route="audit">Audit Log</a>
+      <a href="#/users" data-route="users" id="nav-users">Users</a>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="user-chip" id="user-chip" hidden>
+        <span class="user-name" id="user-name"></span>
+        <span id="user-role"></span>
+        <span class="user-actions">
+          <a class="btn btn-sm btn-ghost" href="#/password" id="btn-password">Change password</a>
+          <button class="btn btn-sm btn-danger" id="btn-logout">Logout</button>
+        </span>
+      </div>
+      <div class="conn" id="conn-indicator" title="Server connection status">
+        <span class="conn-dot"></span><span id="conn-text">connecting…</span>
+      </div>
+    </div>
+  </aside>
+
+  <main class="content" id="view"></main>
+
+  <div class="modal-backdrop" id="modal-backdrop" hidden></div>
+  <div class="modal" id="modal" hidden></div>
+
+  <div class="toasts" id="toasts"></div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,800 @@
+// Package magicsock is the UDP transport under WireGuard. One socket carries
+// WireGuard packets, disco pings and pongs (hole punching) and STUN. A second
+// socket talks to the TURN relay. For each peer it picks the best path:
+// a direct address that answered a ping, else the relay, else every known
+// address of the peer.
+package magicsock
+
+import (
+	"crypto/rand"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/pion/stun/v3"
+	"golang.zx2c4.com/wireguard/conn"
+
+	"github.com/monarsh/snatchpark-vpn/core/disco"
+	"github.com/monarsh/snatchpark-vpn/pkg/proto"
+)
+
+// Timing.
+const (
+	directTrust  = 12 * time.Second // a direct path is used this long after its last pong
+	pingInterval = 4 * time.Second
+	stunInterval = 23 * time.Second
+	// A coordinated punch (call-me-maybe) is tried this often while there is no
+	// direct path. It must be longer than the UDP conntrack timeout of Linux NATs
+	// (30 s) so stale entries from a failed try are gone before the next one.
+	cmmInterval   = 40 * time.Second
+	maxMisses     = 2 // unanswered pings before an address is only tried in a punch
+	pingTimeout   = 8 * time.Second
+	relayRetry    = 20 * time.Second
+	relayQueueLen = 256
+)
+
+// PeerConfig describes a remote peer.
+type PeerConfig struct {
+	ID        int64
+	Name      string
+	DiscoKey  disco.Key
+	Endpoints []netip.AddrPort
+	RelayAddr netip.AddrPort
+}
+
+// Options for a new Conn.
+type Options struct {
+	// SelfID is our peer ID. Of two peers, the lower ID starts coordinated punches.
+	SelfID    int64
+	DiscoPriv disco.Key
+	NodeKey   disco.Key // our WireGuard public key (sent in pings)
+	Logf      func(format string, args ...any)
+	// OnEndpointsChange is called when our candidate addresses change.
+	OnEndpointsChange func()
+	// CallMeMaybe asks the control server to make a peer ping us now.
+	CallMeMaybe func(peerID int64)
+	// ListenPacket opens UDP sockets. Mobile platforms use it to protect the
+	// socket from the VPN. Default: net.ListenUDP.
+	ListenPacket func(network, addr string) (net.PacketConn, error)
+}
+
+type pingInfo struct {
+	addr  netip.AddrPort
+	relay bool
+	sent  time.Time
+}
+
+type peer struct {
+	cfg         PeerConfig
+	ep          *Endpoint
+	best        netip.AddrPort
+	bestLatency time.Duration
+	bestAt      time.Time
+	relayOK     time.Time
+	relayRTT    time.Duration
+	pings       map[[12]byte]pingInfo
+	learned     map[netip.AddrPort]time.Time
+	misses      map[netip.AddrPort]int
+	lastPing    time.Time
+	lastCMM     time.Time
+	lastSend    time.Time
+}
+
+type rxPacket struct {
+	b  []byte
+	ep conn.Endpoint
+}
+
+// Conn implements conn.Bind for wireguard-go.
+type Conn struct {
+	opt       Options
+	discoPub  disco.Key
+	discoPriv disco.Key
+
+	mu        sync.Mutex
+	pc        *net.UDPConn
+	closed    chan struct{}
+	peers     map[int64]*peer
+	byDisco   map[disco.Key]*peer
+	byAddr    map[netip.AddrPort]*peer
+	byRelay   map[netip.AddrPort]*peer
+	unknownEP *Endpoint
+
+	stunServers []string
+	stunTx      map[[12]byte]time.Time
+	srflx       netip.AddrPort
+	observed    map[netip.AddrPort]time.Time
+	exclude     []netip.Prefix
+	lastEPs     string
+
+	relay       *relayState
+	turnInfo    *proto.TURNInfo
+	turnTried   time.Time
+	relayRecv   chan rxPacket
+	shutdown    chan struct{}
+	shutdownOne sync.Once
+}
+
+// New returns a Conn. Call Shutdown to stop it.
+func New(opt Options) *Conn {
+	if opt.Logf == nil {
+		opt.Logf = func(string, ...any) {}
+	}
+	if opt.ListenPacket == nil {
+		opt.ListenPacket = func(network, addr string) (net.PacketConn, error) {
+			ua, err := net.ResolveUDPAddr(network, addr)
+			if err != nil {
+				return nil, err
+			}
+			return net.ListenUDP(network, ua)
+		}
+	}
+	c := &Conn{
+		opt:       opt,
+		discoPriv: opt.DiscoPriv,
+		discoPub:  disco.Public(opt.DiscoPriv),
+		peers:     map[int64]*peer{},
+		byDisco:   map[disco.Key]*peer{},
+		byAddr:    map[netip.AddrPort]*peer{},
+		byRelay:   map[netip.AddrPort]*peer{},
+		stunTx:    map[[12]byte]time.Time{},
+		observed:  map[netip.AddrPort]time.Time{},
+		relayRecv: make(chan rxPacket, relayQueueLen),
+		shutdown:  make(chan struct{}),
+	}
+	c.unknownEP = &Endpoint{c: c, id: 0}
+	go c.maintain()
+	return c
+}
+
+// DiscoPublic returns our disco public key.
+func (c *Conn) DiscoPublic() disco.Key { return c.discoPub }
+
+// ---------- conn.Bind ----------
+
+// Open opens the UDP socket.
+func (c *Conn) Open(port uint16) ([]conn.ReceiveFunc, uint16, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.pc != nil {
+		return nil, 0, conn.ErrBindAlreadyOpen
+	}
+	pc, err := c.opt.ListenPacket("udp4", ":"+strconv.Itoa(int(port)))
+	if err != nil && port != 0 {
+		pc, err = c.opt.ListenPacket("udp4", ":0")
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	udp, ok := pc.(*net.UDPConn)
+	if !ok {
+		pc.Close()
+		return nil, 0, errors.New("magicsock: ListenPacket must return *net.UDPConn")
+	}
+	c.pc = udp
+	c.closed = make(chan struct{})
+	actual := uint16(udp.LocalAddr().(*net.UDPAddr).Port)
+	c.opt.Logf("magicsock: listening on UDP %d", actual)
+	go c.sendSTUN()
+	return []conn.ReceiveFunc{c.receiveUDP(udp), c.receiveRelay(c.closed)}, actual, nil
+}
+
+// Close closes the UDP socket. The relay stays (it belongs to the Conn).
+func (c *Conn) Close() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.pc == nil {
+		return nil
+	}
+	err := c.pc.Close()
+	close(c.closed)
+	c.pc = nil
+	return err
+}
+
+// SetMark is not used.
+func (c *Conn) SetMark(uint32) error { return nil }
+
+// BatchSize is one packet per call.
+func (c *Conn) BatchSize() int { return 1 }
+
+// ParseEndpoint reads "peer-<id>".
+func (c *Conn) ParseEndpoint(s string) (conn.Endpoint, error) {
+	idStr, ok := strings.CutPrefix(s, "peer-")
+	if !ok {
+		return nil, fmt.Errorf("magicsock: bad endpoint %q", s)
+	}
+	id, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil {
+		return nil, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if p := c.peers[id]; p != nil {
+		return p.ep, nil
+	}
+	return &Endpoint{c: c, id: id}, nil
+}
+
+// Send sends WireGuard packets to a peer on its best path.
+func (c *Conn) Send(bufs [][]byte, ep conn.Endpoint) error {
+	e, ok := ep.(*Endpoint)
+	if !ok {
+		return errors.New("magicsock: foreign endpoint")
+	}
+	for _, b := range bufs {
+		c.sendToPeer(e.id, b)
+	}
+	return nil
+}
+
+func (c *Conn) receiveUDP(pc *net.UDPConn) conn.ReceiveFunc {
+	return func(packets [][]byte, sizes []int, eps []conn.Endpoint) (int, error) {
+		for {
+			n, addr, err := pc.ReadFromUDPAddrPort(packets[0])
+			if err != nil {
+				return 0, err
+			}
+			addr = netip.AddrPortFrom(addr.Addr().Unmap(), addr.Port())
+			b := packets[0][:n]
+			if isSTUN(b) {
+				c.handleSTUN(b)
+				continue
+			}
+			if disco.IsDisco(b) {
+				c.handleDisco(b, addr, false)
+				continue
+			}
+			sizes[0] = n
+			eps[0] = c.endpointFor(addr, false)
+			return 1, nil
+		}
+	}
+}
+
+func (c *Conn) receiveRelay(closed chan struct{}) conn.ReceiveFunc {
+	return func(packets [][]byte, sizes []int, eps []conn.Endpoint) (int, error) {
+		select {
+		case p := <-c.relayRecv:
+			sizes[0] = copy(packets[0], p.b)
+			eps[0] = p.ep
+			return 1, nil
+		case <-closed:
+			return 0, net.ErrClosed
+		}
+	}
+}
+
+func (c *Conn) endpointFor(addr netip.AddrPort, relay bool) conn.Endpoint {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	m := c.byAddr
+	if relay {
+		m = c.byRelay
+	}
+	if p := m[addr]; p != nil {
+		return p.ep
+	}
+	return c.unknownEP
+}
+
+// ---------- peers ----------
+
+// SetPeers replaces the peer list.
+func (c *Conn) SetPeers(list []PeerConfig) {
+	c.mu.Lock()
+	keep := map[int64]bool{}
+	for _, pc := range list {
+		keep[pc.ID] = true
+		p := c.peers[pc.ID]
+		if p == nil {
+			p = &peer{ep: &Endpoint{c: c, id: pc.ID}, pings: map[[12]byte]pingInfo{}, learned: map[netip.AddrPort]time.Time{}, misses: map[netip.AddrPort]int{}}
+			c.peers[pc.ID] = p
+		}
+		if p.cfg.DiscoKey != pc.DiscoKey {
+			delete(c.byDisco, p.cfg.DiscoKey)
+			p.best = netip.AddrPort{}
+		}
+		p.cfg = pc
+	}
+	for id, p := range c.peers {
+		if !keep[id] {
+			delete(c.peers, id)
+			delete(c.byDisco, p.cfg.DiscoKey)
+		}
+	}
+	// Rebuild address indexes.
+	c.byAddr = map[netip.AddrPort]*peer{}
+	c.byRelay = map[netip.AddrPort]*peer{}
+	for _, p := range c.peers {
+		c.byDisco[p.cfg.DiscoKey] = p
+		for _, a := range p.cfg.Endpoints {
+			c.byAddr[a] = p
+		}
+		for a := range p.learned {
+			c.byAddr[a] = p
+		}
+		if p.best.IsValid() {
+			c.byAddr[p.best] = p
+		}
+		if p.cfg.RelayAddr.IsValid() {
+			c.byRelay[p.cfg.RelayAddr] = p
+		}
+	}
+	c.mu.Unlock()
+	// New endpoints: try them now.
+	for _, pc := range list {
+		c.pingPeer(pc.ID, false)
+	}
+}
+
+// Punch pings a peer at once (the peer asked through the control server).
+func (c *Conn) Punch(peerID int64) { c.pingPeer(peerID, true) }
+
+func (c *Conn) sendToPeer(id int64, b []byte) {
+	now := time.Now()
+	c.mu.Lock()
+	p := c.peers[id]
+	if p == nil {
+		c.mu.Unlock()
+		return
+	}
+	p.lastSend = now
+	pc := c.pc
+	if p.best.IsValid() && now.Sub(p.bestAt) < directTrust {
+		dst := p.best
+		c.mu.Unlock()
+		if pc != nil {
+			_, _ = pc.WriteToUDPAddrPort(b, dst)
+		}
+		return
+	}
+	needCMM := c.opt.SelfID != 0 && c.opt.SelfID < id && now.Sub(p.lastCMM) > cmmInterval
+	if needCMM {
+		p.lastCMM = now
+	}
+	relay := c.relay
+	relayDst := p.cfg.RelayAddr
+	cands := append([]netip.AddrPort(nil), p.cfg.Endpoints...)
+	c.mu.Unlock()
+
+	if needCMM && c.opt.CallMeMaybe != nil {
+		// Coordinated punch: when the server has passed the request on, the peer
+		// pings us; we ping it now, so both NATs open at about the same time.
+		go func() {
+			c.opt.CallMeMaybe(id)
+			c.pingPeer(id, true)
+		}()
+	} else {
+		go c.pingPeer(id, false)
+	}
+	if relay != nil && relayDst.IsValid() {
+		relay.write(b, relayDst)
+		return
+	}
+	if pc != nil {
+		for _, a := range cands {
+			_, _ = pc.WriteToUDPAddrPort(b, a)
+		}
+	}
+}
+
+// pingPeer sends a disco ping to every address of a peer and to its relay.
+func (c *Conn) pingPeer(id int64, force bool) {
+	now := time.Now()
+	c.mu.Lock()
+	p := c.peers[id]
+	if p == nil || (!force && now.Sub(p.lastPing) < time.Second) {
+		c.mu.Unlock()
+		return
+	}
+	p.lastPing = now
+	type target struct {
+		addr  netip.AddrPort
+		relay bool
+		txid  [12]byte
+	}
+	var targets []target
+	seen := map[netip.AddrPort]bool{}
+	for tx, pi := range p.pings {
+		if now.Sub(pi.sent) > pingTimeout {
+			delete(p.pings, tx)
+			if !pi.relay {
+				p.misses[pi.addr]++
+			}
+		}
+	}
+	add := func(a netip.AddrPort, relay bool) {
+		if !a.IsValid() || (!relay && seen[a]) {
+			return
+		}
+		if !relay && !force && a != p.best && p.misses[a] >= maxMisses {
+			return // only tried in a coordinated punch
+		}
+		seen[a] = true
+		var tx [12]byte
+		_, _ = rand.Read(tx[:])
+		p.pings[tx] = pingInfo{addr: a, relay: relay, sent: now}
+		targets = append(targets, target{a, relay, tx})
+	}
+	for _, a := range p.cfg.Endpoints {
+		add(a, false)
+	}
+	for a := range p.learned {
+		add(a, false)
+	}
+	relay := c.relay
+	if relay != nil {
+		add(p.cfg.RelayAddr, true)
+	}
+	dk := p.cfg.DiscoKey
+	pc := c.pc
+	c.mu.Unlock()
+
+	for _, t := range targets {
+		pkt := disco.Seal(disco.Message{Type: disco.TypePing, TxID: t.txid, NodeKey: c.opt.NodeKey}, c.discoPub, c.discoPriv, dk)
+		if t.relay {
+			if relay != nil {
+				relay.write(pkt, t.addr)
+			}
+		} else if pc != nil {
+			_, _ = pc.WriteToUDPAddrPort(pkt, t.addr)
+		}
+	}
+}
+
+func (c *Conn) handleDisco(b []byte, src netip.AddrPort, viaRelay bool) {
+	sender := disco.Sender(b)
+	c.mu.Lock()
+	p := c.byDisco[sender]
+	c.mu.Unlock()
+	if p == nil {
+		return // not a peer we know
+	}
+	m, err := disco.Open(b, sender, c.discoPriv)
+	if err != nil {
+		return
+	}
+	now := time.Now()
+	switch m.Type {
+	case disco.TypePing:
+		pong := disco.Seal(disco.Message{Type: disco.TypePong, TxID: m.TxID, Observed: src}, c.discoPub, c.discoPriv, sender)
+		c.mu.Lock()
+		pc, relay := c.pc, c.relay
+		newAddr := false
+		if !viaRelay {
+			if _, ok := p.learned[src]; !ok {
+				newAddr = true
+			}
+			p.learned[src] = now
+			c.byAddr[src] = p
+		}
+		id := p.cfg.ID
+		c.mu.Unlock()
+		if viaRelay {
+			if relay != nil {
+				relay.write(pong, src)
+			}
+		} else if pc != nil {
+			_, _ = pc.WriteToUDPAddrPort(pong, src)
+		}
+		if newAddr {
+			c.pingPeer(id, true) // punch back to the address the ping came from
+		}
+	case disco.TypePong:
+		c.mu.Lock()
+		pi, ok := p.pings[m.TxID]
+		if ok {
+			delete(p.pings, m.TxID)
+			if !pi.relay {
+				p.misses[pi.addr] = 0
+			}
+			rtt := now.Sub(pi.sent)
+			if pi.relay {
+				p.relayOK, p.relayRTT = now, rtt
+			} else {
+				stale := !p.best.IsValid() || now.Sub(p.bestAt) > directTrust
+				switch {
+				case pi.addr == p.best:
+					p.bestAt, p.bestLatency = now, rtt
+				case stale || rtt < p.bestLatency*8/10:
+					if p.best != pi.addr {
+						c.opt.Logf("magicsock: peer %s direct path %s (%v)", p.cfg.Name, pi.addr, rtt.Round(time.Millisecond))
+					}
+					p.best, p.bestAt, p.bestLatency = pi.addr, now, rtt
+				}
+				c.byAddr[pi.addr] = p
+			}
+			if m.Observed.IsValid() && !viaRelay {
+				c.observed[m.Observed] = now
+			}
+		}
+		c.mu.Unlock()
+	}
+}
+
+// ---------- STUN ----------
+
+const stunMagic = 0x2112A442
+
+func isSTUN(b []byte) bool {
+	return len(b) >= 20 && b[0]&0xc0 == 0 && binary.BigEndian.Uint32(b[4:8]) == stunMagic
+}
+
+// SetSTUN sets the STUN servers (host:port).
+func (c *Conn) SetSTUN(servers []string) {
+	c.mu.Lock()
+	changed := strings.Join(servers, ",") != strings.Join(c.stunServers, ",")
+	c.stunServers = servers
+	c.mu.Unlock()
+	if changed {
+		go c.sendSTUN()
+	}
+}
+
+func (c *Conn) sendSTUN() {
+	c.mu.Lock()
+	servers := append([]string(nil), c.stunServers...)
+	pc := c.pc
+	c.mu.Unlock()
+	if pc == nil {
+		return
+	}
+	for _, s := range servers {
+		ua, err := net.ResolveUDPAddr("udp4", s)
+		if err != nil {
+			c.opt.Logf("magicsock: STUN %s: %v", s, err)
+			continue
+		}
+		msg := stun.MustBuild(stun.TransactionID, stun.BindingRequest)
+		c.mu.Lock()
+		c.stunTx[msg.TransactionID] = time.Now()
+		c.mu.Unlock()
+		_, _ = pc.WriteToUDP(msg.Raw, ua)
+	}
+}
+
+func (c *Conn) handleSTUN(b []byte) {
+	var msg stun.Message
+	msg.Raw = append([]byte(nil), b...)
+	if err := msg.Decode(); err != nil || msg.Type != stun.BindingSuccess {
+		return
+	}
+	c.mu.Lock()
+	_, ok := c.stunTx[msg.TransactionID]
+	delete(c.stunTx, msg.TransactionID)
+	c.mu.Unlock()
+	if !ok {
+		return
+	}
+	var xor stun.XORMappedAddress
+	if err := xor.GetFrom(&msg); err != nil {
+		return
+	}
+	ip, okIP := netip.AddrFromSlice(xor.IP)
+	if !okIP {
+		return
+	}
+	ap := netip.AddrPortFrom(ip.Unmap(), uint16(xor.Port))
+	c.mu.Lock()
+	changed := c.srflx != ap
+	c.srflx = ap
+	c.mu.Unlock()
+	if changed {
+		c.opt.Logf("magicsock: STUN says our public address is %s", ap)
+		c.endpointsMaybeChanged()
+	}
+}
+
+// ---------- endpoints ----------
+
+// SetExclude sets ranges that are never reported as our addresses (the overlay).
+func (c *Conn) SetExclude(p []netip.Prefix) {
+	c.mu.Lock()
+	c.exclude = p
+	c.mu.Unlock()
+}
+
+// LocalPort returns the UDP port, or 0.
+func (c *Conn) LocalPort() uint16 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.pc == nil {
+		return 0
+	}
+	return uint16(c.pc.LocalAddr().(*net.UDPAddr).Port)
+}
+
+// Endpoints returns our candidate addresses: LAN addresses, the STUN address
+// and addresses peers saw us at.
+func (c *Conn) Endpoints() []string {
+	port := c.LocalPort()
+	if port == 0 {
+		return nil
+	}
+	c.mu.Lock()
+	exclude := c.exclude
+	srflx := c.srflx
+	var obs []netip.AddrPort
+	for a, t := range c.observed {
+		if time.Since(t) < 2*time.Minute {
+			obs = append(obs, a)
+		} else {
+			delete(c.observed, a)
+		}
+	}
+	c.mu.Unlock()
+
+	set := map[string]bool{}
+	for _, a := range LocalAddrs(exclude) {
+		set[netip.AddrPortFrom(a, port).String()] = true
+	}
+	if srflx.IsValid() {
+		set[srflx.String()] = true
+	}
+	for _, a := range obs {
+		set[a.String()] = true
+	}
+	out := make([]string, 0, len(set))
+	for k := range set {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// LocalAddrs lists the IPv4 addresses of interfaces that are up, without
+// loopback and without the excluded ranges.
+func LocalAddrs(exclude []netip.Prefix) []netip.Addr {
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return nil
+	}
+	var out []netip.Addr
+	for _, ifc := range ifs {
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, err := ifc.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, a := range addrs {
+			ipn, ok := a.(*net.IPNet)
+			if !ok {
+				continue
+			}
+			ip, ok := netip.AddrFromSlice(ipn.IP)
+			if !ok {
+				continue
+			}
+			ip = ip.Unmap()
+			if !ip.Is4() || ip.IsLinkLocalUnicast() {
+				continue
+			}
+			skip := false
+			for _, p := range exclude {
+				if p.Contains(ip) {
+					skip = true
+				}
+			}
+			if !skip {
+				out = append(out, ip)
+			}
+		}
+	}
+	return out
+}
+
+func (c *Conn) endpointsMaybeChanged() {
+	eps := strings.Join(c.Endpoints(), ",") + "|" + c.RelayAddr()
+	c.mu.Lock()
+	changed := eps != c.lastEPs
+	c.lastEPs = eps
+	c.mu.Unlock()
+	if changed && c.opt.OnEndpointsChange != nil {
+		c.opt.OnEndpointsChange()
+	}
+}
+
+// Paths returns the path in use to each peer.
+func (c *Conn) Paths() []proto.PathStat {
+	now := time.Now()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := []proto.PathStat{}
+	for id, p := range c.peers {
+		ps := proto.PathStat{PeerID: id, Path: "none"}
+		switch {
+		case p.best.IsValid() && now.Sub(p.bestAt) < directTrust:
+			ps.Path, ps.Addr, ps.LatencyMS = "direct", p.best.String(), int(p.bestLatency.Milliseconds())
+		case c.relay != nil && now.Sub(p.relayOK) < directTrust:
+			ps.Path, ps.Addr, ps.LatencyMS = "relay", p.cfg.RelayAddr.String(), int(p.relayRTT.Milliseconds())
+		}
+		out = append(out, ps)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].PeerID < out[j].PeerID })
+	return out
+}
+
+// ---------- background ----------
+
+func (c *Conn) maintain() {
+	ping := time.NewTicker(pingInterval)
+	stunT := time.NewTicker(stunInterval)
+	defer ping.Stop()
+	defer stunT.Stop()
+	for {
+		select {
+		case <-c.shutdown:
+			return
+		case <-ping.C:
+			c.mu.Lock()
+			ids := make([]int64, 0, len(c.peers))
+			for id := range c.peers {
+				ids = append(ids, id)
+			}
+			retryRelay := c.relay == nil && c.turnInfo != nil && time.Since(c.turnTried) > relayRetry
+			c.mu.Unlock()
+			for _, id := range ids {
+				c.pingPeer(id, false)
+			}
+			if retryRelay {
+				c.startRelay()
+			}
+			c.endpointsMaybeChanged()
+		case <-stunT.C:
+			c.sendSTUN()
+		}
+	}
+}
+
+// Shutdown stops the Conn and its relay.
+func (c *Conn) Shutdown() {
+	c.shutdownOne.Do(func() {
+		close(c.shutdown)
+		_ = c.Close()
+		c.mu.Lock()
+		r := c.relay
+		c.relay = nil
+		c.mu.Unlock()
+		if r != nil {
+			r.close()
+		}
+	})
+}
+
+// Endpoint is a peer as wireguard-go sees it.
+type Endpoint struct {
+	c  *Conn
+	id int64
+}
+
+// ClearSrc is a no-op.
+func (e *Endpoint) ClearSrc() {}
+
+// SrcToString is empty.
+func (e *Endpoint) SrcToString() string { return "" }
+
+// DstToString names the peer.
+func (e *Endpoint) DstToString() string { return "peer-" + strconv.FormatInt(e.id, 10) }
+
+// DstToBytes is used by WireGuard cookies.
+func (e *Endpoint) DstToBytes() []byte {
+	b := make([]byte, 8)
+	binary.BigEndian.PutUint64(b, uint64(e.id))
+	return b
+}
+
+// DstIP is not known (the path changes).
+func (e *Endpoint) DstIP() netip.Addr { return netip.Addr{} }
+
+// SrcIP is not known.
+func (e *Endpoint) SrcIP() netip.Addr { return netip.Addr{} }

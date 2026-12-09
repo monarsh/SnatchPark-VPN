@@ -1,0 +1,68 @@
+name: CI
+
+# The repository is public: jobs run on GitHub-hosted runners.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Go vet and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - run: go vet ./...
+      - run: go test -race ./...
+
+  e2e:
+    name: End-to-end (network namespaces)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: sudo apt-get update && sudo apt-get install -y nftables iproute2 iputils-ping
+      - run: make build
+      - run: sudo BIN=$PWD/bin ./test/e2e/run.sh
+
+  ui:
+    name: Web UI smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: make build
+      - name: Start server
+        run: |
+          printf 'listen: "127.0.0.1:18080"\ndb_path: "/tmp/ui.db"\nstun_listen: "127.0.0.1:13478"\n' > /tmp/ui.yaml
+          ./bin/spvpn-server -config /tmp/ui.yaml > /tmp/server.log 2>&1 &
+          sleep 1
+      - name: Playwright
+        working-directory: test/ui
+        run: |
+          npm init -y >/dev/null
+          npm install playwright@1
+          npx playwright install --with-deps chromium
+          mkdir -p shots
+          node smoke.mjs http://127.0.0.1:18080 shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-screenshots
+          path: test/ui/shots

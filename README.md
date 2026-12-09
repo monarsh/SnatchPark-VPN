@@ -1,0 +1,82 @@
+# SnatchPark VPN
+
+A peer-to-peer mesh VPN. Peers connect directly with WireGuard through NAT
+(STUN and UDP hole punching). When no direct path works, traffic goes through
+the TURN relay on the server. Admins decide in a web UI which peers reach which
+peers, sites and local subnets.
+
+## Parts
+
+| Part | Path | What it does |
+|---|---|---|
+| Control server | `server/` | Web UI, admin API, peer API, STUN server, TURN relay, SQLite database |
+| Web UI | `server/web/` | Plain HTML/CSS/JS modules (same theme as Mainboard OTA), built into the server binary |
+| Peer core | `core/` | WireGuard (wireguard-go), NAT traversal (`magicsock`, `disco`), packet filter, site NAT |
+| Linux peer | `clients/linux/` | `spvpn` CLI and daemon: .deb (Debian, Ubuntu, Mint), AppImage, tar.gz |
+
+Planned clients (see `handover.md`): OpenWrt + LuCI, Windows, Android (phone,
+tablet, car head unit on Android 7, universal APK), macOS, iOS.
+
+## How it works
+
+1. A peer enrolls with an auth key and gets an overlay address (`100.64.0.0/16`).
+2. The peer long-polls the server. It sends its UDP endpoints (LAN addresses and
+   the STUN address) and its TURN relay address. It gets a netmap: the peers it
+   may talk to, routes, inbound filter rules and (for site routers) NAT mappings.
+3. Peers ping each other's endpoints with signed disco packets. The first pong
+   gives a direct path. Without a direct path, traffic goes relay to relay.
+4. Every peer drops inbound packets that no rule allows (deny by default).
+   Replies to connections the peer opened are allowed.
+
+### Sites with the same LAN range
+
+System A and System B can both use `10.0.0.0/8`. Each site subnet gets a unique
+**mapped** range (for example A = `240.0.0.0/8`, B = `241.0.0.0/8`). Peers use the
+mapped address; the site router translates it 1:1 to the real LAN address
+(`240.1.2.3` → `10.1.2.3`) and masquerades, so LAN hosts need no routes.
+A and B have no route and no rule to each other, so they stay apart. The web UI
+has a "Find address" button that gives the mapped address of a LAN host.
+
+## Quick start
+
+Server (Debian/Ubuntu):
+
+```bash
+sudo apt install ./spvpn-server_0.1.0_amd64.deb
+sudo nano /etc/spvpn/server.yaml        # set turn_public_ip
+sudo systemctl enable --now spvpn-server
+```
+
+Open `http://SERVER:8080`, sign in as `admin` / `admin`, and set a new password.
+Open UDP 3478 and UDP 49160-49360. Put HTTPS in front (Caddy or nginx), or set
+`tls_cert` and `tls_key`.
+
+Docker: `docker compose -f deploy/docker-compose.yml up -d` (image
+`ghcr.io/monarsh/snatchpark-vpn`).
+
+Peer (Linux):
+
+```bash
+sudo apt install ./spvpn_0.1.0_amd64.deb
+sudo spvpn login --server https://SERVER --authkey spk_...
+sudo systemctl enable --now spvpn
+spvpn status
+```
+
+A site router is a normal peer. In the web UI: add the site, add its subnets,
+and choose the peer as router of each subnet. Then add rules, for example
+`group:admins → site:System A`.
+
+## Build and test
+
+```bash
+make build          # bin/spvpn-server, bin/spvpn
+make test           # go vet + unit tests
+make e2e            # namespaces: NAT traversal, relay, System A/B isolation (root)
+make dist ARCH=amd64  # tar.gz, .deb, AppImage (needs nfpm, appimagetool)
+```
+
+`test/ui/smoke.mjs` drives the web UI with Playwright.
+
+Versions, release notes and the handover for the next session are in
+`VERSION`, `releases.md` and `handover.md`.

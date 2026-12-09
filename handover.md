@@ -1,0 +1,116 @@
+# Handover — SnatchPark VPN
+
+Read this first in a new session. Then read `README.md` and `releases.md`.
+
+## Working rules (from the owner)
+
+- **Reply format** (every reply, in English, Simplified Technical English):
+  1. Answer first, then reason, then steps.
+  2. One screen, at most 15 lines.
+  3. One idea per sentence, at most 20 words.
+  4. Active voice; steps are commands.
+  5. One word for one meaning; no synonyms.
+  6. No preamble, proverbs or empty sentences.
+  7. Do not repeat the owner's question.
+- **Every fix or change is a release** (semantic versioning; `releases.md`
+  header explains MAJOR/MINOR/PATCH):
+  1. Bump `VERSION` (`X.Y.Z`).
+  2. Add a `## vX.Y.Z — YYYY-MM-DD` section at the top of `releases.md`.
+  3. Update this file (current version, state, open items).
+  4. Run the tests (`make test`, `make e2e` as root, UI smoke test).
+  5. Commit, push to `main` (`git push origin HEAD:main`), also push the
+     session branch if the session names one.
+  6. Push tag `vX.Y.Z` (`git tag vX.Y.Z && git push origin vX.Y.Z`).
+     The tag starts `.github/workflows/release.yml`.
+- **CI runners:** the repository is public, so workflows use GitHub-hosted
+  runners (`ubuntu-latest`; later `windows-latest`, `macos-latest`). Use a
+  self-hosted runner only if the repository becomes private.
+- **Front-end:** follow the theme, style and code format of the Mainboard OTA
+  portal (`monarsh/Mainboard-OTA-Firmware`, `front-end/`): plain JS modules,
+  `css/style.css`, `js/api.js`, `js/ui.js`, `js/pages/*.js`, dark theme with
+  yellow accent, sidebar navigation, cards, data tables, modals and toasts.
+- **Commit trailer:** end commit messages with the session's attribution lines.
+  Put no model names in code, commits or docs.
+- **Secrets:** never commit keys, passwords or a real `server.yaml`.
+
+## Current version: 0.1.0
+
+Phase 1 of the plan is done: server, web UI, peer core, Linux peer, packages,
+Docker image, CI and release workflows.
+
+### Layout
+
+| Path | Content |
+|---|---|
+| `pkg/proto` | JSON types shared by server and peers (register, poll, netmap) |
+| `server/cmd/spvpn-server` | Server main: config, DB, relay, API, web UI |
+| `server/internal/api` | Admin API (`/api/...`), peer API (`/api/v1/register`, `/poll`, `/callmemaybe`), sessions |
+| `server/internal/policy` | Rules → per-peer view (peers, routes, filter, NAT). Deny by default |
+| `server/internal/ipam` | Overlay IPs, mapped ranges for site subnets |
+| `server/internal/relay` | STUN + TURN (pion/turn), relay-to-relay only |
+| `server/internal/db` | SQLite schema (modernc, no cgo) |
+| `server/web` | Web UI (embedded with `go:embed`) |
+| `core/magicsock` | `conn.Bind` for wireguard-go: direct path / relay / spray, disco, STUN, TURN client |
+| `core/disco` | Sealed ping/pong (NaCl box) |
+| `core/filter` | Inbound filter + connection tracking |
+| `core/sitenat` | 1:1 mapped↔real NAT with checksum update |
+| `core/engine` | Runs a peer: WireGuard device, TUN wrapper, poll loop, status |
+| `core/control` | HTTP client for the peer API |
+| `clients/linux` | `spvpn` CLI/daemon, Linux router (`ip`, `nft`) |
+| `packaging/` | nfpm (.deb), systemd units, AppImage |
+| `deploy/` | `config.example.yaml`, Dockerfile, docker-compose |
+| `test/e2e/run.sh` | Namespace test (17 checks) |
+| `test/ui/smoke.mjs` | Playwright web UI test |
+
+### Key design points
+
+- Overlay `100.64.0.0/16`. Mapped pools `100.96.0.0/11` then `240.0.0.0/4`.
+- Site router = peer with `site_id`; each subnet names its router peer.
+  The router gets `site_nat` mappings and `snat` in its netmap.
+- Peers route only mapped ranges, never real LAN ranges, so equal LANs in
+  two sites never clash.
+- Policy: `server/internal/policy/policy.go` `Compute`. Each rule adds an inbound
+  filter on the destination owner, peers on both sides, and routes for mapped
+  ranges. Intra-site rule is implicit when the site option is on.
+- The netmap version changes on every config change, endpoint change or peer
+  coming online; polls wake at once.
+- wireguard-go roaming is off (`DisableSomeRoamingForBrokenMobileSemantics`);
+  the endpoint is always `peer-<id>` and magicsock chooses the path.
+
+### How to test
+
+```bash
+make test
+sudo apt-get install -y iproute2 nftables iputils-ping   # once
+make e2e
+```
+
+UI: start a server with a fresh DB, then
+`NODE_PATH=$(npm root -g) node test/ui/smoke.mjs http://127.0.0.1:18080 /tmp/shots`.
+
+### Open items
+
+1. Linux NAT ↔ Linux NAT (both port-restricted) can clash on simultaneous
+   pings. The coordinated punch needs real latency; the netns test uses a
+   cone NAT for p2 because this kernel has no `netem`. Consider a port
+   prediction or birthday probe later.
+2. TURN over TCP/TLS 443 for networks that block UDP (server and client).
+3. Windows/Apple cannot route `240.0.0.0/4`: offer an IPv6 4via6 option or
+   ask admins to split /8 LANs.
+4. Peer key expiry and re-authentication; admin TOTP (planned for v1.0.0).
+5. DNS names for peers (MagicDNS-like) are not done.
+6. The reachability matrix ignores ports (shows "any protocol").
+
+## Next phases (plan)
+
+| Version | Content |
+|---|---|
+| v0.2.0 | OpenWrt: `.ipk` for x86_64, aarch64, arm_cortex-a7, mipsel_24kc + `luci-app-snatchpark` (enroll, status, site router) |
+| v0.3.0 | Windows: service + tray, wintun, MSI (WiX) on `windows-latest` |
+| v0.4.0 | Android: Kotlin app, `VpnService`, core via gomobile `.aar`, minSdk 24 (Android 7 car head units), phone/tablet/car layouts, per-ABI and universal APK |
+| v0.5.0 | macOS + iOS: Swift app, NetworkExtension packet tunnel, gomobile xcframework, unsigned builds on `macos-latest` |
+| v1.0.0 | Hardening, admin TOTP, key expiry, docs |
+
+For mobile and desktop clients, add a `core/mobile` package with a gomobile
+API: `Start(stateJSON, tunFD)`, `Status()`, `Stop()`, and pass a socket
+protect callback in `engine.Config.ListenPacket`.

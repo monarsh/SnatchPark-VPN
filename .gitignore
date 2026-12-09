@@ -1,0 +1,9 @@
+/dist/
+/bin/
+*.db
+*.db-shm
+*.db-wal
+/test/ui/node_modules/
+config.yaml
+!deploy/config.example.yaml
+/build/
