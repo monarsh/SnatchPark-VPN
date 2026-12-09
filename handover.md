@@ -34,7 +34,7 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   Put no model names in code, commits or docs.
 - **Secrets:** never commit keys, passwords or a real `server.yaml`.
 
-## Current version: 0.3.2
+## Current version: 0.4.0
 
 Phase 1 is done: server, web UI, peer core, Linux peer, packages, Docker
 image, CI and release workflows. v0.2.0 adds:
@@ -46,6 +46,10 @@ image, CI and release workflows. v0.2.0 adds:
   (run from a local machine with `user@server`); `scripts/remote.sh` runs
   on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
 - **Release workflow** creates the tag from `VERSION`.
+- v0.4.0: `deploy.sh --port N` sets the web UI/API port (`listen` in
+  `/etc/spvpn/server.yaml`, host part kept). `remote.sh` checks that no other
+  program uses the port, moves the ufw rule and saves the old config. The
+  phase versions below moved up by one (semver: a new option is MINOR).
 - v0.3.2: fixes a race in the LuCI rpcd plugin log out (flaky OpenWrt test).
   v0.3.1 has no release (its release run failed on that test).
 - v0.3.1: `deploy.sh` works without Go (downloads the release binary),
@@ -138,7 +142,7 @@ image, CI and release workflows. v0.2.0 adds:
 ### Server deploy
 
 ```bash
-./scripts/deploy.sh user@server [--public-ip IP] [--host NAME]
+./scripts/deploy.sh user@server [--port N] [--public-ip IP] [--host NAME]
 ./scripts/reset.sh user@server            # type RESET; -y skips the question
 ./scripts/uninstall.sh user@server --purge   # type UNINSTALL
 ```
@@ -184,10 +188,10 @@ app is a GUI app, also on Linux. OpenWrt stays Go + LuCI (no Flutter).
 | Version | Content |
 |---|---|
 | v0.3.0 | Done: OpenWrt `.ipk`/`.apk` + `luci-app-snatchpark` |
-| v0.4.0 | Flutter app (`apps/spvpn`) + `core/mobile` + Android: Kotlin `VpnService`, `.aar`, minSdk 24 (Android 7 car head units), phone/tablet/car layouts in one app, per-ABI and universal APK |
-| v0.5.0 | `core/localapi` + Windows: Go service with wintun, Flutter Windows app (UI + tray), MSI (WiX) on `windows-latest` |
-| v0.6.0 | iOS + macOS: Flutter app + Swift `NEPacketTunnelProvider` + Go xcframework, unsigned builds on `macos-latest` |
-| v0.7.0 | Flutter Linux GUI (required): package `spvpn-gui` (.deb, AppImage) on top of the `spvpn` daemon |
+| v0.5.0 | Flutter app (`apps/spvpn`) + `core/mobile` + Android: Kotlin `VpnService`, `.aar`, minSdk 24 (Android 7 car head units), phone/tablet/car layouts in one app, per-ABI and universal APK |
+| v0.6.0 | `core/localapi` + Windows: Go service with wintun, Flutter Windows app (UI + tray), MSI (WiX) on `windows-latest` |
+| v0.7.0 | iOS + macOS: Flutter app + Swift `NEPacketTunnelProvider` + Go xcframework, unsigned builds on `macos-latest` |
+| v0.8.0 | Flutter Linux GUI (required): package `spvpn-gui` (.deb, AppImage) on top of the `spvpn` daemon |
 | v1.0.0 | Hardening, admin TOTP, key expiry, docs |
 
 ### Flutter design

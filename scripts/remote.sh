@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Runs on the server as root. Called by deploy.sh, reset.sh and uninstall.sh.
-#   remote.sh install PUBLIC_IP [HOST]
+#   remote.sh install PUBLIC_IP [HOST] [PORT]   (PORT: web UI/API TCP port)
 #   remote.sh reset
 #   remote.sh uninstall PURGE(0|1)
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 1; }
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-CONF=/etc/spvpn/server.yaml
+CONF=${SPVPN_REMOTE_CONF:-/etc/spvpn/server.yaml}
 DATA=/var/lib/spvpn-server
 UNIT=/etc/systemd/system/spvpn-server.service
 
@@ -17,6 +17,31 @@ conf_value() { # key default
   echo "${v:-$2}"
 }
 web_port() { local l; l=$(conf_value listen ":8080"); echo "${l##*:}"; }
+
+# set_listen PORT: sets the port of "listen" and keeps its host part
+# (for example 127.0.0.1 behind a TLS proxy).
+set_listen() {
+  local port=$1 cur host
+  cur=$(conf_value listen ":8080")
+  host=${cur%:*}
+  if grep -q '^listen:' "$CONF"; then
+    sed -i "s|^listen:.*|listen: \"$host:$port\"|" "$CONF"
+  else
+    echo "listen: \"$host:$port\"" >> "$CONF"
+  fi
+}
+
+# port_free PORT: fails when a program other than spvpn-server listens on it.
+port_free() {
+  local users
+  command -v ss >/dev/null 2>&1 || return 0
+  users=$(ss -Hltnp "sport = :$1" 2>/dev/null || true)
+  [ -z "$users" ] && return 0
+  echo "$users" | grep -q spvpn-server && return 0
+  echo "error: TCP port $1 is in use:" >&2
+  echo "$users" >&2
+  return 1
+}
 
 firewall() { # allow|delete
   command -v ufw >/dev/null 2>&1 || return 0
@@ -54,6 +79,8 @@ case "${1:-}" in
 install)
   PUBLIC_IP=$2
   HOST=${3:-}
+  PORT=${4:-}
+  [ -z "$PORT" ] || port_free "$PORT"
   getent passwd spvpn >/dev/null || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin spvpn
   install -d -o spvpn -g spvpn -m 0750 "$DATA"
   install -d -m 0755 /etc/spvpn
@@ -61,9 +88,19 @@ install)
     sed -e "s|^turn_public_ip: \"\"|turn_public_ip: \"$PUBLIC_IP\"|" \
         -e "s|^public_host: \"\"|public_host: \"$HOST\"|" "$HERE/config.example.yaml" > "$CONF"
     chgrp spvpn "$CONF"; chmod 0640 "$CONF"
-    echo "    new config: $CONF (turn_public_ip $PUBLIC_IP)"
+    [ -z "$PORT" ] || set_listen "$PORT"
+    echo "    new config: $CONF (turn_public_ip $PUBLIC_IP, web port $(web_port))"
   else
     echo "    config kept: $CONF"
+    if [ -n "$PORT" ] && [ "$PORT" != "$(web_port)" ]; then
+      OLD_PORT=$(web_port)
+      cp -a "$CONF" "$CONF.bak-$(date +%Y%m%d-%H%M%S)"
+      firewall delete
+      set_listen "$PORT"
+      echo "    web port changed: $OLD_PORT -> $PORT (old config saved as $CONF.bak-*)"
+      echo "    Enrolled peers keep the old server URL. Enroll them again with port $PORT,"
+      echo "    or keep a proxy on the old port."
+    fi
   fi
   if systemctl is-active -q spvpn-server; then backup_db; fi
   install -m 0755 "$HERE/spvpn-server" /usr/bin/spvpn-server

@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Deploys (installs or upgrades) the SnatchPark VPN server from this machine.
 #
-#   ./scripts/deploy.sh user@server [--public-ip IP] [--host NAME] [--download]
+#   ./scripts/deploy.sh user@server [--port N] [--public-ip IP] [--host NAME] [--download]
 #
 # Gets spvpn-server for the server's CPU, copies it with the systemd unit
 # and the example config, and starts the service. An upgrade keeps the config
 # and the database. Needs: ssh, scp, and Go or curl. The user needs sudo on
 # the server.
+#   --port N        TCP port of the web UI and API (default 8080). On an
+#                   upgrade, a new port replaces the port in the config.
 #   --public-ip IP  public IP for the TURN relay (default: the server address;
 #                   for 127.0.0.1 or localhost: the server's own LAN address)
 #   --host NAME     host name peers use for STUN/TURN (optional)
@@ -22,14 +24,20 @@ shift
 PUBLIC_IP=""
 HOST=""
 DOWNLOAD=0
+PORT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --public-ip) PUBLIC_IP=$2; shift 2 ;;
     --host) HOST=$2; shift 2 ;;
     --download) DOWNLOAD=1; shift ;;
+    --port) PORT=$2; shift 2 ;;
     *) die "unknown option $1" ;;
   esac
 done
+
+if [ -n "$PORT" ]; then
+  [[ $PORT =~ ^[0-9]+$ ]] && [ "$PORT" -ge 1 ] && [ "$PORT" -le 65535 ] || die "--port must be 1-65535"
+fi
 
 SERVER=${TARGET#*@}
 if [ -z "$PUBLIC_IP" ]; then
@@ -86,4 +94,4 @@ rssh "rm -rf $REMOTE_DIR && mkdir -p $REMOTE_DIR"
 rscp "$BUILD"/* "$TARGET:$REMOTE_DIR/"
 
 echo "==> Install (sudo)"
-rssh_t "sudo bash $REMOTE_DIR/remote.sh install '$PUBLIC_IP' '$HOST'"
+rssh_t "sudo bash $REMOTE_DIR/remote.sh install '$PUBLIC_IP' '$HOST' '$PORT'"

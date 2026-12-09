@@ -12,7 +12,7 @@ peers, sites and local subnets.
 | Control server | `server/` | Web UI, admin API, peer API, STUN server, TURN relay, SQLite database |
 | Web UI | `server/web/` | Plain HTML/CSS/JS modules (same theme as Mainboard OTA), built into the server binary |
 | Peer core | `core/` | WireGuard (wireguard-go), NAT traversal (`magicsock`, `disco`), packet filter, site NAT |
-| Flutter app | `apps/spvpn/` | Peer app screens (theme, logo and widgets of the web UI); tunnel screens from v0.4.0 |
+| Flutter app | `apps/spvpn/` | Peer app screens (theme, logo and widgets of the web UI); tunnel screens from v0.5.0 |
 | OpenWrt peer | `clients/openwrt/` | `snatchpark` package (procd service, firewall zone) and `luci-app-snatchpark` (LuCI pages) |
 | Linux peer | `clients/linux/` | `spvpn` CLI and daemon: .deb (Debian, Ubuntu, Mint), AppImage, tar.gz |
 
@@ -47,7 +47,8 @@ Server, deployed from your machine over SSH (needs ssh, sudo on the server,
 and Go or curl; without Go the script downloads the release binary):
 
 ```bash
-./scripts/deploy.sh user@server            # install or upgrade
+./scripts/deploy.sh user@server            # install or upgrade (web port 8080)
+./scripts/deploy.sh user@server --port 9443   # use another web port
 ./scripts/reset.sh user@server             # delete all data (backup first)
 ./scripts/uninstall.sh user@server --purge # remove everything (backup first)
 ```
@@ -55,12 +56,15 @@ and Go or curl; without Go the script downloads the release binary):
 Server, from the package (Debian/Ubuntu):
 
 ```bash
-sudo apt install ./spvpn-server_0.3.2_amd64.deb
+sudo apt install ./spvpn-server_0.4.0_amd64.deb
 sudo nano /etc/spvpn/server.yaml        # set turn_public_ip
 sudo systemctl enable --now spvpn-server
 ```
 
-Open `http://SERVER:8080`, sign in as `admin` / `admin`, and set a new password.
+To use another web port, set `listen: ":PORT"` in `/etc/spvpn/server.yaml`
+(or the env `SPVPN_LISTEN=:PORT`) and restart the service.
+
+Open `http://SERVER:8080` (or your port), sign in as `admin` / `admin`, and set a new password.
 Open UDP 3478 and UDP 49160-49360. Put HTTPS in front (Caddy or nginx), or set
 `tls_cert` and `tls_key`.
 
@@ -70,7 +74,7 @@ Docker: `docker compose -f deploy/docker-compose.yml up -d` (image
 Peer (Linux):
 
 ```bash
-sudo apt install ./spvpn_0.3.2_amd64.deb
+sudo apt install ./spvpn_0.4.0_amd64.deb
 sudo spvpn login --server https://SERVER --authkey spk_...
 sudo systemctl enable --now spvpn
 spvpn status

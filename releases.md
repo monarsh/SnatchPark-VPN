@@ -13,6 +13,25 @@ tests, commit and push to `main`. The `VERSION` change on `main` starts
 `.github/workflows/release.yml`. It creates tag `vX.Y.Z`, builds the files and
 publishes the GitHub release with this section as its notes.
 
+## v0.4.0 — 2026-12-09
+
+The server web port is easy to change.
+
+### Deploy scripts
+- `./scripts/deploy.sh user@server --port 9443` sets the web UI and API port
+  (`listen` in `/etc/spvpn/server.yaml`). A host part such as `127.0.0.1`
+  stays. Without `--port`, the port in the config stays (default 8080).
+- Before the change, the script checks that no other program uses the port.
+- On an upgrade with a new port, the script saves the old config, moves the
+  ufw rule to the new port and warns that enrolled peers keep the old URL.
+
+### Docs
+- `config.example.yaml` and the README explain `listen` and `SPVPN_LISTEN`.
+
+### Plan
+- The next phases move up one version: Flutter + Android v0.5.0, Windows
+  v0.6.0, iOS + macOS v0.7.0, Flutter Linux GUI v0.8.0.
+
 ## v0.3.2 — 2026-12-09
 
 Fix: LuCI "Log out" could still show the router as running.

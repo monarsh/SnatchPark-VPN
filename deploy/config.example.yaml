@@ -1,6 +1,8 @@
 # SnatchPark VPN server configuration.
 
-# Web UI and API. Put a TLS proxy (Caddy, nginx) in front, or set tls_cert/tls_key.
+# Web UI and API (TCP). Any free port works, for example ":9443"; the env
+# SPVPN_LISTEN overrides it. Peers enroll with this port in the server URL.
+# Put a TLS proxy (Caddy, nginx) in front, or set tls_cert/tls_key.
 listen: ":8080"
 tls_cert: ""
 tls_key: ""
