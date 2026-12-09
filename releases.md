@@ -13,6 +13,24 @@ tests, commit and push to `main`. The `VERSION` change on `main` starts
 `.github/workflows/release.yml`. It creates tag `vX.Y.Z`, builds the files and
 publishes the GitHub release with this section as its notes.
 
+## v0.4.3 — 2026-12-09
+
+Run the server on a machine that also hosts other systems.
+
+### Server
+- Behind a reverse proxy on the same machine, the server takes the client
+  address from `X-Real-IP` or `X-Forwarded-For`. It trusts these headers only
+  from a loopback address. Before, all users shared one sign-in rate limit
+  (127.0.0.1) and the audit log showed 127.0.0.1.
+
+### Deploy
+- `deploy.sh --local`: the web UI and API listen on `127.0.0.1` only, and
+  ufw does not open the web port. Use it with your nginx or Caddy.
+- New `deploy/nginx-snatchpark.conf`: own host name, or a path (`/vpn`) on a
+  shared host name with `base_path`.
+- README: "Share a machine with other systems" lists the ports and how to
+  change them.
+
 ## v0.4.2 — 2026-12-09
 
 Fix: a flaky OpenWrt test stopped the v0.4.1 release.

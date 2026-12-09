@@ -56,7 +56,7 @@ and Go or curl; without Go the script downloads the release binary):
 Server, from the package (Debian/Ubuntu):
 
 ```bash
-sudo apt install ./spvpn-server_0.4.2_amd64.deb
+sudo apt install ./spvpn-server_0.4.3_amd64.deb
 sudo nano /etc/spvpn/server.yaml        # set turn_public_ip
 sudo systemctl enable --now spvpn-server
 ```
@@ -68,13 +68,36 @@ Open `http://SERVER:8080` (or your port), sign in as `admin` / `admin`, and set 
 Open UDP 3478 and UDP 49160-49360. Put HTTPS in front (Caddy or nginx), or set
 `tls_cert` and `tls_key`.
 
+### Share a machine with other systems
+
+The server can run next to other web front-ends and back-ends. It uses its
+own user (`spvpn`), data folder (`/var/lib/spvpn-server`) and systemd service.
+
+| Use | Default | Change it with |
+|---|---|---|
+| Web UI and API (TCP) | 8080 | `deploy.sh --port N` or `listen` |
+| STUN and TURN (UDP) | 3478 | `stun_listen` |
+| TURN relay ports (UDP) | 49160-49360 | `turn_min_port`, `turn_max_port` |
+
+If nginx or Caddy already serves ports 80/443, keep the web UI local and
+publish it through the proxy:
+
+```bash
+./scripts/deploy.sh user@server --local --port 8080
+```
+
+Then add a server block from `deploy/nginx-snatchpark.conf` (own host name, or
+a path such as `/vpn` with `base_path`). The proxy must send `X-Real-IP` or
+`X-Forwarded-For`; the server trusts these headers only from 127.0.0.1.
+STUN and TURN are UDP and do not go through the proxy.
+
 Docker: `docker compose -f deploy/docker-compose.yml up -d` (image
 `ghcr.io/monarsh/snatchpark-vpn`).
 
 Peer (Linux):
 
 ```bash
-sudo apt install ./spvpn_0.4.2_amd64.deb
+sudo apt install ./spvpn_0.4.3_amd64.deb
 sudo spvpn login --server https://SERVER --authkey spk_...
 sudo systemctl enable --now spvpn
 spvpn status

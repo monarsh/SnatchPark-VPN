@@ -34,7 +34,7 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   Put no model names in code, commits or docs.
 - **Secrets:** never commit keys, passwords or a real `server.yaml`.
 
-## Current version: 0.4.2
+## Current version: 0.4.3
 
 Phase 1 is done: server, web UI, peer core, Linux peer, packages, Docker
 image, CI and release workflows. v0.2.0 adds:
@@ -46,6 +46,10 @@ image, CI and release workflows. v0.2.0 adds:
   (run from a local machine with `user@server`); `scripts/remote.sh` runs
   on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
 - **Release workflow** creates the tag from `VERSION`.
+- v0.4.3: shared machines. `clientIP` (`server/internal/api/server.go`)
+  trusts `X-Real-IP`/`X-Forwarded-For` from loopback only (test
+  `clientip_test.go`). `deploy.sh --local` sets `listen: "127.0.0.1:PORT"`
+  and skips the ufw web rule. Example proxy: `deploy/nginx-snatchpark.conf`.
 - v0.4.2: OpenWrt test retries pings (WireGuard handshake race, about 5 s)
   and the log-out check. v0.4.1 has no release (its run failed on that test).
   Open item: the first WireGuard handshake can take 5 s when both peers
@@ -150,7 +154,7 @@ image, CI and release workflows. v0.2.0 adds:
 ### Server deploy
 
 ```bash
-./scripts/deploy.sh user@server [--port N] [--public-ip IP] [--host NAME]
+./scripts/deploy.sh user@server [--port N] [--local] [--public-ip IP] [--host NAME]
 ./scripts/reset.sh user@server            # type RESET; -y skips the question
 ./scripts/uninstall.sh user@server --purge   # type UNINSTALL
 ```

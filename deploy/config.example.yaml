@@ -2,7 +2,9 @@
 
 # Web UI and API (TCP). Any free port works, for example ":9443"; the env
 # SPVPN_LISTEN overrides it. Peers enroll with this port in the server URL.
-# Put a TLS proxy (Caddy, nginx) in front, or set tls_cert/tls_key.
+# Put a TLS proxy (Caddy, nginx) in front, or set tls_cert/tls_key. Behind a
+# proxy on this machine use "127.0.0.1:PORT" (see deploy/nginx-snatchpark.conf);
+# the server then reads the client address from X-Real-IP/X-Forwarded-For.
 listen: ":8080"
 tls_cert: ""
 tls_key: ""

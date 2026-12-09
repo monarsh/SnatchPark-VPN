@@ -202,10 +202,26 @@ func pathID(r *http.Request) int64 {
 	return id
 }
 
+// clientIP returns the address of the client. A reverse proxy on the same
+// machine (loopback address) may pass the real address in X-Real-IP or
+// X-Forwarded-For; other senders cannot set it.
 func clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
+	}
+	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
+		return host
+	}
+	if v := strings.TrimSpace(r.Header.Get("X-Real-IP")); net.ParseIP(v) != nil {
+		return v
+	}
+	// The proxy appends the address it saw: take the last entry.
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		parts := strings.Split(xff, ",")
+		if v := strings.TrimSpace(parts[len(parts)-1]); net.ParseIP(v) != nil {
+			return v
+		}
 	}
 	return host
 }

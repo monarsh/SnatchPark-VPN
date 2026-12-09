@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs on the server as root. Called by deploy.sh, reset.sh and uninstall.sh.
-#   remote.sh install PUBLIC_IP [HOST] [PORT]   (PORT: web UI/API TCP port)
+#   remote.sh install PUBLIC_IP [HOST] [PORT] [LOCAL]
+#     PORT: web UI/API TCP port. LOCAL=1: listen on 127.0.0.1 only (behind a proxy).
 #   remote.sh reset
 #   remote.sh uninstall PURGE(0|1)
 set -euo pipefail
@@ -17,13 +18,14 @@ conf_value() { # key default
   echo "${v:-$2}"
 }
 web_port() { local l; l=$(conf_value listen ":8080"); echo "${l##*:}"; }
+web_local() { case "$(conf_value listen ":8080")" in 127.*|localhost:*|"[::1]"*) return 0 ;; esac; return 1; }
 
-# set_listen PORT: sets the port of "listen" and keeps its host part
+# set_listen PORT [HOST]: sets "listen". Without HOST it keeps the host part
 # (for example 127.0.0.1 behind a TLS proxy).
 set_listen() {
   local port=$1 cur host
   cur=$(conf_value listen ":8080")
-  host=${cur%:*}
+  host=${2-${cur%:*}}
   if grep -q '^listen:' "$CONF"; then
     sed -i "s|^listen:.*|listen: \"$host:$port\"|" "$CONF"
   else
@@ -48,7 +50,10 @@ firewall() { # allow|delete
   ufw status 2>/dev/null | grep -q "Status: active" || return 0
   local port min max op=$1
   port=$(web_port); min=$(conf_value turn_min_port 49160); max=$(conf_value turn_max_port 49360)
-  for rule in "$port/tcp" "$(conf_value stun_listen :3478 | sed 's/.*://')/udp" "$min:$max/udp"; do
+  local rules=("$(conf_value stun_listen :3478 | sed 's/.*://')/udp" "$min:$max/udp")
+  # A local web port is reached through the proxy: do not open it.
+  web_local || rules+=("$port/tcp")
+  for rule in "${rules[@]}"; do
     if [ "$op" = allow ]; then ufw allow "$rule" >/dev/null; else ufw delete allow "$rule" >/dev/null 2>&1 || true; fi
   done
   echo "    firewall (ufw): $op done"
@@ -80,6 +85,7 @@ install)
   PUBLIC_IP=$2
   HOST=${3:-}
   PORT=${4:-}
+  LOCAL=${5:-0}
   [ -z "$PORT" ] || port_free "$PORT"
   getent passwd spvpn >/dev/null || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin spvpn
   install -d -o spvpn -g spvpn -m 0750 "$DATA"
@@ -89,6 +95,7 @@ install)
         -e "s|^public_host: \"\"|public_host: \"$HOST\"|" "$HERE/config.example.yaml" > "$CONF"
     chgrp spvpn "$CONF"; chmod 0640 "$CONF"
     [ -z "$PORT" ] || set_listen "$PORT"
+    [ "$LOCAL" != 1 ] || set_listen "$(web_port)" 127.0.0.1
     echo "    new config: $CONF (turn_public_ip $PUBLIC_IP, web port $(web_port))"
   else
     echo "    config kept: $CONF"
@@ -101,6 +108,11 @@ install)
       echo "    Enrolled peers keep the old server URL. Enroll them again with port $PORT,"
       echo "    or keep a proxy on the old port."
     fi
+    if [ "$LOCAL" = 1 ] && ! web_local; then
+      firewall delete
+      set_listen "$(web_port)" 127.0.0.1
+      echo "    web UI now listens on 127.0.0.1:$(web_port) only (reach it through your proxy)"
+    fi
   fi
   if systemctl is-active -q spvpn-server; then backup_db; fi
   install -m 0755 "$HERE/spvpn-server" /usr/bin/spvpn-server
@@ -110,7 +122,12 @@ install)
   systemctl restart spvpn-server
   firewall allow
   wait_health
-  echo "==> Done. Web UI: http://$PUBLIC_IP:$(web_port)  (first sign-in: admin / admin)"
+  if web_local; then
+    echo "==> Done. Web UI: http://127.0.0.1:$(web_port) on the server; publish it with your proxy"
+    echo "    (example: deploy/nginx-snatchpark.conf). First sign-in: admin / admin"
+  else
+    echo "==> Done. Web UI: http://$PUBLIC_IP:$(web_port)  (first sign-in: admin / admin)"
+  fi
   echo "    Open UDP $(conf_value stun_listen :3478 | sed 's/.*://') and $(conf_value turn_min_port 49160)-$(conf_value turn_max_port 49360) in the cloud firewall too."
   ;;
 reset)
