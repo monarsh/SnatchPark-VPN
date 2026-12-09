@@ -24,6 +24,9 @@ try {
     // The URL stays /cgi-bin/luci/ after login; the menu shows "Log out".
     await page.getByRole("link", { name: "Log out" }).waitFor({ timeout: 20000 });
   });
+  // The stock overview page after login can log errors in Docker; count
+  // only the errors of the SnatchPark pages.
+  errors.length = 0;
   await step("status page", async () => {
     await page.goto(base + "/cgi-bin/luci/admin/vpn/snatchpark/status");
     await page.getByRole("heading", { name: "SnatchPark VPN" }).waitFor({ timeout: 20000 });
