@@ -1,7 +1,7 @@
 # SnatchPark VPN — User manual
 
-This manual tells you how to go from an empty server to two peers that
-connect. Do the steps in this order.
+This manual tells you how to go from an empty server to peers that
+connect, and how to run the system after that. Do steps 1 to 8 in order.
 
 | Step | Who | Where |
 |---|---|---|
@@ -10,9 +10,12 @@ connect. Do the steps in this order.
 | 3. Make an auth key | Admin or operator | Web UI → Auth Keys |
 | 4. Install and enroll each peer | Device owner | Linux, Windows, Android, iOS, macOS, OpenWrt |
 | 5. Approve the peers | Admin or operator | Web UI → Peers |
-| 6. Add access rules | Admin | Web UI → Access Rules |
-| 7. Check the connection | Anyone | Web UI → Dashboard, peer status |
-| 8. (Optional) Connect a site LAN | Admin | Web UI → Sites / Subnets |
+| 6. Make groups | Admin | Web UI → Groups |
+| 7. Add access rules | Admin | Web UI → Access Rules |
+| 8. Check the connection | Anyone | Web UI → Dashboard, peer status |
+| 9. (Optional) Connect a site LAN | Admin | Web UI → Sites / Subnets |
+| 10. Upgrade, back up, reset, remove | Admin | Your computer, server, peers |
+| 11. Reference | Anyone | Config keys, commands, files, ports |
 
 Words in this manual:
 
@@ -22,6 +25,17 @@ Words in this manual:
 - **Direct path:** peers send traffic to each other.
 - **Relay path:** traffic goes through the TURN relay on the server. The
   peers use it only when no direct path works after 6 seconds.
+- **Site router:** a peer that connects a LAN (a "site") to the VPN.
+- **Mapped address:** the address that VPN peers use for a LAN host. The
+  server gives each site LAN its own mapped range.
+
+What you need:
+
+| Item | Needs |
+|---|---|
+| Server | Linux with systemd (amd64, arm64 or armv7), a user with `sudo`, a public IP or a port forward. Or Docker |
+| Your computer | `bash`, `ssh` and `scp`. Go or `curl` (the script downloads the server binary when Go is not there) |
+| Peers | Debian, Ubuntu or Mint (amd64, arm64); Windows 10 or 11 (x64); Android 7+; iOS 15+; macOS 12+; OpenWrt 24.10 or 25.12 |
 
 ---
 
@@ -58,6 +72,20 @@ Examples:
 `--public-ip` and `--host` itself. With a NAT or port forward, give the
 public IP with `--public-ip`.
 
+Other SSH port or key: `SSH_OPTS="-p 2222 -i ~/.ssh/key" ./scripts/deploy.sh user@server`.
+
+The script does these steps:
+
+1. Gets `spvpn-server` for the server CPU (builds it with Go, or downloads
+   the release binary).
+2. Copies it to `/usr/bin/spvpn-server` with the systemd unit `spvpn-server`.
+3. Makes `/etc/spvpn/server.yaml` the first time. An upgrade keeps it.
+4. Opens the ports in `ufw` if `ufw` is active.
+5. Starts the service and shows the web UI address.
+
+Run the same command again to upgrade. The config and the database stay,
+and the script backs up the database first (see section 10).
+
 Open these ports in the server firewall and in your cloud firewall:
 
 | Port | Use |
@@ -66,8 +94,49 @@ Open these ports in the server firewall and in your cloud firewall:
 | UDP 3478 | STUN and TURN |
 | UDP 49160–49360 | TURN relay |
 
-Use HTTPS in production. Put Caddy or nginx in front, or set `tls_cert` and
-`tls_key` in `/etc/spvpn/server.yaml`.
+Peers also use UDP 41641 (their own port). Open it on a peer's router only
+if you want more direct paths. Peers need no other open port.
+
+### HTTPS
+
+Use HTTPS in production. Peers send the auth key to the server. Choose one way:
+
+- **Caddy** (gets a certificate by itself). Deploy with `--local`, then add
+  to `/etc/caddy/Caddyfile`:
+
+  ```
+  vpn.example.com {
+      reverse_proxy 127.0.0.1:8080
+  }
+  ```
+
+- **nginx:** deploy with `--local` and use `deploy/nginx-snatchpark.conf`.
+  Option A uses its own host name (`https://vpn.example.com`). Option B
+  uses a path on a host that other systems use (`https://www.example.com/vpn`):
+  then also set `base_path: "/vpn"` in `/etc/spvpn/server.yaml`.
+- **Built-in TLS:** set `tls_cert` and `tls_key` (PEM file paths) in
+  `/etc/spvpn/server.yaml` and restart: `sudo systemctl restart spvpn-server`.
+
+STUN and TURN use UDP. They do not go through Caddy or nginx.
+
+### Share the server machine with other systems
+
+The machine can also run other web sites and back-ends.
+
+- Use `--local`. Then only your proxy (nginx, Caddy) can reach the web UI.
+- Use `--port N` if port 8080 is in use. The script stops if another
+  program uses the port.
+- UDP 3478 and 49160–49360 must be free for SnatchPark.
+
+### Docker (instead of the script)
+
+```bash
+cp deploy/config.example.yaml server.yaml   # set turn_public_ip in it
+docker compose -f deploy/docker-compose.yml up -d
+```
+
+The image is `ghcr.io/monarsh/snatchpark-vpn`. It uses host networking. The
+database is in the volume `spvpn-data` (`/data/spvpn.db` in the container).
 
 ## 2. First sign-in
 
@@ -78,6 +147,14 @@ Use HTTPS in production. Put Caddy or nginx in front, or set `tls_cert` and
    - **Admin:** can do everything, also users, settings and access rules.
    - **Operator:** can approve peers, make auth keys and see status. An
      operator cannot change users, settings or access rules.
+   - The **Roles** card on the **Users** page shows what each role can do.
+5. To change a password: **Users** → **Change password** on the user's row.
+   Each user can change their own password with **Change password** in the
+   top bar.
+6. To stop a user, edit the user and turn off **Active (can log in)**.
+
+The web UI signs a user out after 30 idle minutes (`idle_minutes`). Each
+change is written to the **Audit Log** (time, user, action and detail).
 
 ## 3. Make an auth key
 
@@ -92,7 +169,11 @@ Use HTTPS in production. Put Caddy or nginx in front, or set `tls_cert` and
    only once. **Copy commands** gives the Linux commands with the key.
 
 Keep the key secret. Anyone with a reusable key can add devices until you
-**Revoke** it.
+**Revoke** it. A revoked or expired key does not remove peers that already
+joined.
+
+To approve every new peer without an admin, set `auto_approve: true` in
+`/etc/spvpn/server.yaml`. Use this only on a test network.
 
 ## 4. Install and enroll each peer
 
@@ -128,7 +209,23 @@ spvpn status
 
 Add `--hostname NAME` to `login` to choose the peer name. `spvpn down`
 stops the tunnel, `spvpn up` starts it, `spvpn logout` forgets the
-enrollment. Other Linux systems: use the AppImages or the `.tar.gz`.
+enrollment. All commands are in section 11.
+
+You can also enroll first and start the service after: `sudo spvpn login ...`
+then `sudo systemctl enable --now spvpn`.
+
+Other Linux systems (no `.deb`):
+
+- `spvpn_VERSION_linux_amd64.tar.gz` (or `arm64`): copy `spvpn` to
+  `/usr/local/bin`, run `sudo spvpn login ...`, then run `sudo spvpn daemon`
+  (or make a systemd unit like `packaging/spvpn.service`).
+- `SnatchPark-VPN-VERSION-x86_64.AppImage` is the CLI:
+  `sudo ./SnatchPark-VPN-VERSION-x86_64.AppImage daemon`.
+- `SnatchPark-VPN-GUI-VERSION-x86_64.AppImage` is the app. The daemon
+  must run on the machine. It needs GTK 3.
+
+The daemon needs root (it makes the TUN device `spvpn0` and sets routes).
+The tunnel port is UDP 41641: `spvpn daemon --port N` changes it.
 
 ### Android (phone, tablet, car head unit; Android 7 or later)
 
@@ -138,6 +235,10 @@ enrollment. Other Linux systems: use the AppImages or the `.tar.gz`.
 3. Open **SnatchPark VPN**. Enter the **Server** URL and the **Auth key**.
    The **Device name** is optional. Tap **Sign in**.
 4. On **Status**, tap **Connect**. Android asks for VPN permission: tap **OK**.
+
+The same app works on phones, tablets and car head units (landscape, large
+buttons). To start the VPN after each reboot, turn on **Always-on VPN**:
+Android **Settings** → **Network** → **VPN** → gear icon of SnatchPark VPN.
 
 ### Windows 10 and 11 (x64)
 
@@ -159,6 +260,11 @@ Command line (PowerShell or cmd):
 
 To let other peers ping this PC, allow ICMP in Windows Defender Firewall.
 Windows puts the VPN adapter in the Public profile, which blocks ping.
+
+The MSI installs the service "SnatchPark VPN", which runs the tunnel. Normal
+users can use the app; they do not need administrator rights. For a server
+without the app, use `spvpn-windows-VERSION-x64.zip`: copy `spvpn.exe` and
+`wintun.dll` to one folder, then run `spvpn.exe install` as administrator.
 
 ### iPhone, iPad and Mac (iOS 15+, macOS 12+)
 
@@ -209,6 +315,18 @@ apk add --allow-untrusted /tmp/snatchpark-*.apk /tmp/luci-app-snatchpark-*-noarc
 Then open LuCI → **VPN** → **SnatchPark VPN** → **Settings**. Enter the
 server URL and the auth key, and enroll. The **Status** page shows the peers.
 
+The package adds the firewall zone `spvpn` and allows UDP 41641 from the
+WAN. It needs about 8 MB of flash. Settings are in `/etc/config/snatchpark`
+(`enabled`, `server`, `port`). Command line on the router:
+
+```bash
+spvpn login --state /etc/spvpn/state.json --server https://vpn.example.com --authkey spk_...
+uci set snatchpark.main.enabled=1 && uci commit snatchpark && /etc/init.d/snatchpark restart
+spvpn status
+```
+
+An OpenWrt router is the best site router (section 9).
+
 ## 5. Approve the peers
 
 Skip this step if the key was **Pre-approved**.
@@ -220,7 +338,27 @@ Skip this step if the key was **Pre-approved**.
 A peer that waits for approval shows "waiting for approval" in its status.
 It gets an overlay IP but no other peers until you approve it.
 
-## 6. Add access rules
+Edit a peer (✎ on its row):
+
+- **Name:** the name in rules and lists.
+- **Tags (comma separated):** for example `field, car`. Rules can use them.
+- **Site router of:** make this peer the router of a site (section 9).
+
+Delete a peer (🗑): the device leaves the network at once. To join again,
+it needs a new auth key. Use the search box to filter by name, IP, OS, tag
+or site.
+
+## 6. Make groups
+
+A group is a list of peers. Rules can use it as `group:NAME`.
+
+1. Open **Groups**, then add a group.
+2. Enter a **Name**, for example `admins`.
+3. Tick the **Members** (peers), then **Create group**.
+
+Use groups for people's devices, and tags for device types (from the auth key).
+
+## 7. Add access rules
 
 The network denies all traffic by default. Each rule lets a source reach a
 destination. Replies to allowed connections always come back.
@@ -228,8 +366,10 @@ destination. Replies to allowed connections always come back.
 1. Open **Access Rules**, then add a rule.
 2. **From (source):** choose who starts the connection.
 3. **To (destination):** choose what they can reach.
-4. **Ports:** empty means all ports. Example: `22, 443, 8000-8100`.
-5. Save.
+4. **Protocol:** `any`, `tcp`, `udp` or `icmp`.
+5. **Ports (empty = all):** for tcp and udp. Example: `22, 443, 8000-8100`.
+6. Optional: a **Name**, for example "Admins to all sites".
+7. Save. To stop a rule for a time, set it to **Disabled**.
 
 Selectors that you can use:
 
@@ -249,11 +389,19 @@ Examples:
 - Car units to one server: From `tag:car` → To `peer:office-gw`, ports `443`.
 
 Rule changes reach the peers in a few seconds. You do not restart anything.
+The **Reachability** table under the rules shows who can reach whom.
 
-## 7. Check the connection
+## 8. Check the connection
 
-**Web UI → Dashboard:** shows online peers, direct paths, relay paths and
-the reachability table (who can reach whom).
+**Web UI → Dashboard:** peers (total, online, waiting approval), site
+routers, sites and subnets, direct and relay paths, TURN allocations, and
+the path of each peer to the others.
+
+**Web UI → Settings:** the server values: release version, **Control URL
+(give to peers)**, overlay range, mapped pools, STUN/TURN address, TURN
+public IP and relay ports. To change them, edit `/etc/spvpn/server.yaml`
+and restart the server. If **TURN public IP** shows "not set", the relay
+does not work for peers.
 
 **Linux:**
 
@@ -282,7 +430,7 @@ Path values:
 The first connection can take up to 6 seconds while the peers try a direct
 path.
 
-## 8. (Optional) Connect a site LAN
+## 9. (Optional) Connect a site LAN
 
 Use this when VPN peers must reach devices on a LAN (cameras, PLCs, PCs)
 that do not run SnatchPark.
@@ -301,6 +449,144 @@ that do not run SnatchPark.
 
 Two sites can use the same LAN range (for example both `10.0.0.0/8`). Each
 gets its own mapped range, and they stay apart unless a rule connects them.
+
+Limits:
+
+- Windows, iPhone, iPad and Mac peers cannot reach `240.0.0.0/4`. A `/8`
+  LAN gets a mapped range there. For sites that these devices must reach,
+  use smaller LAN ranges (they fit in `100.96.0.0/11`), or set the **Mapped
+  CIDR** by hand.
+- A Windows, Android or Apple peer cannot be a site router. Use OpenWrt or Linux.
+- With **SNAT to LAN** off, the LAN hosts need a route to the VPN through
+  the site router.
+
+## 10. Upgrade, back up, reset, remove
+
+### Upgrade
+
+- **Server:** run `./scripts/deploy.sh user@server` again from the new
+  version. Docker: `docker compose -f deploy/docker-compose.yml pull`, then `up -d`.
+- **Linux peer:** `sudo apt install ./spvpn_NEW_amd64.deb` (and `spvpn-gui`).
+  The service restarts by itself.
+- **Windows:** run the new MSI. **Android:** install the new APK over the old one.
+- **OpenWrt:** `opkg install` (or `apk add`) the new files.
+
+Peers keep their enrollment. Upgrade the server first, then the peers.
+
+### Back up and restore the server
+
+All data is in one SQLite file: `/var/lib/spvpn-server/spvpn.db`. The config
+is `/etc/spvpn/server.yaml`. Back up both:
+
+```bash
+sudo systemctl stop spvpn-server
+sudo cp /var/lib/spvpn-server/spvpn.db /etc/spvpn/server.yaml /root/
+sudo systemctl start spvpn-server
+```
+
+To restore, stop the service, copy the files back, run
+`sudo chown spvpn:spvpn /var/lib/spvpn-server/spvpn.db`, and start it.
+The scripts also save the database in `/var/backups/spvpn-TIME/` before an
+upgrade, a reset or a purge.
+
+### Reset the server (start again empty)
+
+```bash
+./scripts/reset.sh user@server
+```
+
+Type `RESET` to confirm. All peers, sites, rules, auth keys and users go
+away, and the sign-in is `admin` / `admin` again. The config stays. Every
+peer must enroll again (sign out on the device, then sign in with a new key).
+
+### Remove the server
+
+```bash
+./scripts/uninstall.sh user@server            # config and database stay
+./scripts/uninstall.sh user@server --purge    # also config, database, user, firewall rules
+```
+
+Type `UNINSTALL` to confirm. Add `-y` to skip the question.
+
+### Remove a peer
+
+1. Web UI → **Peers** → delete the peer.
+2. On the device:
+   - Linux: `sudo spvpn logout`, then `sudo apt remove spvpn-gui spvpn`.
+   - Windows: app **Settings** → **Sign out**, then **Settings** → **Apps** →
+     SnatchPark VPN → **Uninstall**.
+   - Android, iOS, macOS: app **Settings** → **Sign out**, then remove the app.
+   - OpenWrt: LuCI → **Log out**, then `opkg remove luci-app-snatchpark snatchpark`.
+
+## 11. Reference
+
+### Server config (`/etc/spvpn/server.yaml`)
+
+Restart after a change: `sudo systemctl restart spvpn-server`.
+
+| Key | Default | Means |
+|---|---|---|
+| `listen` | `:8080` | Web UI and API address. `127.0.0.1:PORT` behind a proxy on the same machine |
+| `tls_cert`, `tls_key` | empty | PEM files for built-in HTTPS |
+| `base_path` | empty | Path prefix when a proxy serves the UI under a path, for example `/vpn` |
+| `db_path` | `/var/lib/spvpn-server/spvpn.db` | The database file |
+| `overlay_cidr` | `100.64.0.0/16` | Peer VPN addresses |
+| `mapped_pools` | `100.96.0.0/11`, `240.0.0.0/4` | Ranges for mapped site subnets, in order |
+| `stun_listen` | `:3478` | STUN and TURN (UDP) |
+| `turn_enabled` | `true` | Turn the relay on or off |
+| `turn_public_ip` | set by the script | Public IPv4 of the relay. Must be an IP, not a name |
+| `public_host` | set by `--host` | Name or IP peers use for STUN/TURN |
+| `turn_realm` | `snatchpark` | TURN realm |
+| `turn_secret` | empty | Empty = a random secret in the database |
+| `turn_min_port`, `turn_max_port` | `49160`, `49360` | Relay ports (UDP) |
+| `idle_minutes` | `30` | Web UI sign-out after idle minutes (0 = off) |
+| `auto_approve` | `false` | Approve all new peers without an admin |
+
+Environment variables override four keys: `SPVPN_LISTEN`, `SPVPN_DB_PATH`,
+`SPVPN_TURN_PUBLIC_IP`, `SPVPN_PUBLIC_HOST`.
+
+### Peer commands (Linux, OpenWrt, Windows)
+
+On Windows, use `spvpn.exe` in `C:\Program Files\SnatchPark VPN`.
+
+| Command | Does |
+|---|---|
+| `spvpn login --server URL --authkey KEY [--hostname NAME]` | Enroll this device |
+| `spvpn up` | Start the tunnel |
+| `spvpn down` | Stop the tunnel. It stays down after a restart, until `up` |
+| `spvpn status` | This peer, routes, traffic, and each peer with its path and latency |
+| `spvpn status --json` | The same as JSON. It fails when the tunnel is down |
+| `spvpn logs` | The last log lines of the daemon or service |
+| `spvpn logout` | Stop the tunnel and forget the enrollment |
+| `spvpn version` | Show the version |
+| `spvpn daemon [--tun spvpn0] [--port 41641]` | Linux: run the tunnel (the systemd service does this) |
+| `spvpn install`, `uninstall`, `run` | Windows: add, remove or run the service |
+
+Linux: `login`, `up`, `down` and `logout` need root or the group
+`snatchpark`. `status` and `logs` work for all users.
+
+### Files
+
+| Where | File |
+|---|---|
+| Server | `/usr/bin/spvpn-server`, `/etc/spvpn/server.yaml`, `/var/lib/spvpn-server/spvpn.db` |
+| Linux peer | `/usr/bin/spvpn`, `/var/lib/spvpn/state.json` (device key), socket `/run/spvpn/spvpn.sock` |
+| Linux app | `/opt/snatchpark-vpn/`, `/usr/bin/spvpn-gui` |
+| Windows | `C:\Program Files\SnatchPark VPN\`, `%ProgramData%\SnatchPark\` (key, log, local API token) |
+| OpenWrt | `/usr/sbin/spvpn`, `/etc/spvpn/state.json`, `/etc/config/snatchpark` |
+
+Keep `state.json` and the Windows `private` folder secret: they hold the
+device key.
+
+### Ports
+
+| Port | Where | Use |
+|---|---|---|
+| TCP 8080 (`listen`) | Server | Web UI and peer API (or 443 through a proxy) |
+| UDP 3478 | Server | STUN and TURN |
+| UDP 49160–49360 | Server | TURN relay |
+| UDP 41641 | Peer | WireGuard and NAT traversal. Optional on the peer's router |
+| TCP 127.0.0.1:41112 | Windows peer | Local API for the app |
 
 ---
 

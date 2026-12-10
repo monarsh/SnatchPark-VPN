@@ -13,6 +13,15 @@ tests, commit and push to `main`. The `VERSION` change on `main` starts
 `.github/workflows/release.yml`. It creates tag `vX.Y.Z`, builds the files and
 publishes the GitHub release with this section as its notes.
 
+## v0.8.2 — 2026-12-10
+
+### Docs
+- `docs/manual.md` is complete: requirements, what `deploy.sh` does, HTTPS
+  (Caddy, nginx, built-in TLS), shared machines, Docker, users and roles,
+  groups, peer edit and delete, rule protocol and status, the Settings page,
+  site limits, upgrade, back up and restore, reset, remove, and a reference
+  (all `server.yaml` keys, peer commands, files and ports).
+
 ## v0.8.1 — 2026-12-10
 
 ### Fixes
