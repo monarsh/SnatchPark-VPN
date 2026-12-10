@@ -55,16 +55,22 @@ class SpTheme {
       colorScheme: _scheme,
       brightness: Brightness.dark,
     );
+    // Keep the platform font of the Material typography (Roboto, Segoe UI,
+    // SF, ...) in every style of this theme.
+    final fam = base.textTheme.bodyMedium?.fontFamily;
+    final fb = base.textTheme.bodyMedium?.fontFamilyFallback;
+    TextStyle t(TextStyle st) => st.copyWith(fontFamily: fam, fontFamilyFallback: fb);
+    final buttonText = t(_buttonText);
     final text = base.textTheme
         .apply(bodyColor: SpColors.text, displayColor: SpColors.text)
         .copyWith(
-          headlineSmall: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: SpColors.text), // .page-head h1
-          titleLarge: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: SpColors.text), // .modal h3
-          titleMedium: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: SpColors.text), // .card h2
-          bodyMedium: const TextStyle(fontSize: 14, color: SpColors.text), // body
-          bodySmall: const TextStyle(fontSize: 12, color: SpColors.textDim), // .subtext
-          labelLarge: _buttonText, // .btn
-          labelSmall: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.4), // .chip
+          headlineSmall: t(const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: SpColors.text)), // .page-head h1
+          titleLarge: t(const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: SpColors.text)), // .modal h3
+          titleMedium: t(const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: SpColors.text)), // .card h2
+          bodyMedium: t(const TextStyle(fontSize: 14, color: SpColors.text)), // body
+          bodySmall: t(const TextStyle(fontSize: 12, color: SpColors.textDim)), // .subtext
+          labelLarge: buttonText, // .btn
+          labelSmall: t(const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.4)), // .chip
         );
 
     return base.copyWith(
@@ -72,14 +78,14 @@ class SpTheme {
       canvasColor: SpColors.bg,
       dividerColor: SpColors.border,
       textTheme: text,
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
         backgroundColor: SpColors.bg2,
         foregroundColor: SpColors.text,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        shape: Border(bottom: BorderSide(color: SpColors.border)),
-        titleTextStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: SpColors.text),
+        shape: const Border(bottom: BorderSide(color: SpColors.border)),
+        titleTextStyle: t(const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: SpColors.text)),
       ),
       cardTheme: CardThemeData(
         color: SpColors.bg2,
@@ -96,7 +102,7 @@ class SpTheme {
           disabledBackgroundColor: SpColors.accent.withValues(alpha: 0.4),
           disabledForegroundColor: SpColors.onAccent.withValues(alpha: 0.6),
           padding: _buttonPadding,
-          textStyle: _buttonText,
+          textStyle: buttonText,
           shape: _shape(SpSizes.radiusControl, SpColors.accent2),
         ),
       ),
@@ -107,7 +113,7 @@ class SpTheme {
           foregroundColor: SpColors.text,
           elevation: 0,
           padding: _buttonPadding,
-          textStyle: _buttonText,
+          textStyle: buttonText,
           shape: _shape(SpSizes.radiusControl),
         ),
       ),
@@ -117,7 +123,7 @@ class SpTheme {
           foregroundColor: SpColors.text,
           side: const BorderSide(color: SpColors.border),
           padding: _buttonPadding,
-          textStyle: _buttonText,
+          textStyle: buttonText,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(SpSizes.radiusControl)),
         ),
       ),
@@ -125,7 +131,7 @@ class SpTheme {
         style: TextButton.styleFrom(
           foregroundColor: SpColors.accent,
           padding: _buttonPadding,
-          textStyle: _buttonText,
+          textStyle: buttonText,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(SpSizes.radiusControl)),
         ),
       ),
@@ -135,9 +141,9 @@ class SpTheme {
         fillColor: SpColors.bg3,
         isDense: true,
         contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
-        hintStyle: const TextStyle(color: SpColors.textDim, fontSize: 13),
-        labelStyle: const TextStyle(color: SpColors.textDim, fontSize: 12.5, fontWeight: FontWeight.w600),
-        floatingLabelStyle: const TextStyle(color: SpColors.accent, fontWeight: FontWeight.w600),
+        hintStyle: t(const TextStyle(color: SpColors.textDim, fontSize: 13)),
+        labelStyle: t(const TextStyle(color: SpColors.textDim, fontSize: 12.5, fontWeight: FontWeight.w600)),
+        floatingLabelStyle: t(const TextStyle(color: SpColors.accent, fontWeight: FontWeight.w600)),
         border: _inputBorder(SpColors.border),
         enabledBorder: _inputBorder(SpColors.border),
         focusedBorder: _inputBorder(SpColors.accent),
@@ -167,7 +173,7 @@ class SpTheme {
       // .toast
       snackBarTheme: SnackBarThemeData(
         backgroundColor: SpColors.bg3,
-        contentTextStyle: const TextStyle(color: SpColors.text, fontSize: 13),
+        contentTextStyle: t(const TextStyle(color: SpColors.text, fontSize: 13)),
         actionTextColor: SpColors.accent,
         behavior: SnackBarBehavior.floating,
         elevation: 0,
@@ -182,8 +188,8 @@ class SpTheme {
         indicatorColor: SpColors.accent.withValues(alpha: 0.14),
         selectedIconTheme: const IconThemeData(color: SpColors.accent),
         unselectedIconTheme: const IconThemeData(color: SpColors.textDim),
-        selectedLabelTextStyle: const TextStyle(color: SpColors.accent, fontWeight: FontWeight.w600, fontSize: 13),
-        unselectedLabelTextStyle: const TextStyle(color: SpColors.textDim, fontWeight: FontWeight.w600, fontSize: 13),
+        selectedLabelTextStyle: t(const TextStyle(color: SpColors.accent, fontWeight: FontWeight.w600, fontSize: 13)),
+        unselectedLabelTextStyle: t(const TextStyle(color: SpColors.textDim, fontWeight: FontWeight.w600, fontSize: 13)),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: SpColors.bg2,
@@ -193,11 +199,11 @@ class SpTheme {
           (s) => IconThemeData(color: s.contains(WidgetState.selected) ? SpColors.accent : SpColors.textDim),
         ),
         labelTextStyle: WidgetStateProperty.resolveWith(
-          (s) => TextStyle(
+          (s) => t(TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
             color: s.contains(WidgetState.selected) ? SpColors.accent : SpColors.textDim,
-          ),
+          )),
         ),
       ),
       listTileTheme: const ListTileThemeData(
@@ -235,7 +241,7 @@ class SpTheme {
           borderRadius: BorderRadius.circular(SpSizes.radiusSmall),
           border: Border.all(color: SpColors.border),
         ),
-        textStyle: const TextStyle(color: SpColors.text, fontSize: 12),
+        textStyle: t(const TextStyle(color: SpColors.text, fontSize: 12)),
       ),
     );
   }
