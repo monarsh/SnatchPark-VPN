@@ -21,6 +21,22 @@ publishes the GitHub release with this section as its notes.
   groups, peer edit and delete, rule protocol and status, the Settings page,
   site limits, upgrade, back up and restore, reset, remove, and a reference
   (all `server.yaml` keys, peer commands, files and ports).
+- Diagrams (Mermaid, GitHub draws them): system overview, order of work,
+  sign-in sequence, path choice (direct or relay), rule check, Linux parts,
+  two sites with the same LAN range.
+- Pictures in `docs/images/`: 16 web UI pages (real data from the e2e
+  test), the app on a phone, a desktop and a car head unit, and LuCI.
+
+### Fixes
+- App: the theme kept no font family in its own text styles. Now every
+  style uses the platform font of the Material typography (Roboto on
+  Android and Linux, Segoe UI on Windows, the system font on Apple).
+
+### Tests and tools
+- `test/ui/shots.mjs`: web UI screenshots. `test/e2e/run.sh` runs it when
+  `SPVPN_SHOTS=DIR` is set.
+- `apps/spvpn/test_screens/`: app screenshots with demo data. CI uploads
+  them as the artifact `app-screenshots`.
 
 ## v0.8.1 — 2026-12-10
 

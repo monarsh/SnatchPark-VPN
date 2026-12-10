@@ -46,8 +46,15 @@ image, CI and release workflows. v0.2.0 adds:
   (run from a local machine with `user@server`); `scripts/remote.sh` runs
   on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
 - **Release workflow** creates the tag from `VERSION`.
-- v0.8.2: complete user manual (sections 1-11 and Problems). Keep section 11
+- v0.8.2: complete user manual (sections 1-11 and Problems) with Mermaid
+  diagrams and pictures in `docs/images/` (web, app, luci). Keep section 11
   (config keys, commands, files, ports) in step with the code.
+  New pictures: web UI with `sudo SPVPN_SHOTS=DIR BIN=$PWD/bin ./test/e2e/run.sh`
+  (`test/ui/shots.mjs`); app from the CI artifact `app-screenshots`
+  (`apps/spvpn/test_screens/`, needs `SHOT_FONTS`); LuCI from the CI
+  artifact `openwrt-24.10-screenshots`. The app theme now sets the platform
+  font family on all styles (`t()` in `sp_theme.dart`): without it, styles
+  with no family render as boxes in widget tests.
 - v0.8.1: `deploy.sh --public-ip` accepts a domain (looks it up, sets `--host`).
   The relay (`server/internal/relay/relay.go`) needs an IP in `turn_public_ip`:
   a name there falls back to 127.0.0.1. `public_host` is written only in a new config.
