@@ -44,6 +44,19 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
+      - name: App screenshots for the manual (demo data)
+        run: |
+          F=$RUNNER_TEMP/fonts && mkdir -p $F
+          cp "$FLUTTER_ROOT"/bin/cache/artifacts/material_fonts/Roboto-*.ttf "$FLUTTER_ROOT"/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf $F/
+          cp /usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf $F/
+          ls $F
+          SHOT_FONTS=$F flutter test --update-goldens test_screens/
+          ls -la test_screens/shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-screenshots
+          path: apps/spvpn/test_screens/shots
+          if-no-files-found: error
 
   linux-gui:
     name: Linux GUI (Flutter, .deb, AppImage, smoke test)

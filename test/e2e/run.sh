@@ -183,6 +183,12 @@ for _ in $(seq 30); do [ "$(path p1 p2)" = direct ] && break; sleep 1; done
 [ "$(path p1 p3)" = relay ] && ok "p1 -> p3 through the TURN relay" || bad "p1 -> p3 path is $(path p1 p3)"
 [ "$(path p1 ra)" = direct ] && ok "p1 -> router A direct" || bad "p1 -> ra path is $(path p1 ra)"
 
+# Optional: web UI screenshots with this live data (docs/manual.md).
+if [ -n "${SPVPN_SHOTS:-}" ]; then
+  mkdir -p "$SPVPN_SHOTS"
+  x p1 env NODE_PATH="$(npm root -g)" node "$ROOT/test/ui/shots.mjs" "$URL" admin e2e-admin-pass "$SPVPN_SHOTS" || echo "screenshots failed"
+fi
+
 echo
 echo "Result: $PASS passed, $FAIL failed"
 if [ "$FAIL" -gt 0 ]; then
