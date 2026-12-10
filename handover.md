@@ -34,7 +34,7 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   Put no model names in code, commits or docs.
 - **Secrets:** never commit keys, passwords or a real `server.yaml`.
 
-## Current version: 0.8.5
+## Current version: 0.8.6
 
 Phase 1 is done: server, web UI, peer core, Linux peer, packages, Docker
 image, CI and release workflows. v0.2.0 adds:
@@ -46,6 +46,9 @@ image, CI and release workflows. v0.2.0 adds:
   (run from a local machine with `user@server`); `scripts/remote.sh` runs
   on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
 - **Release workflow** creates the tag from `VERSION`.
+- v0.8.6: rule form tags = peers + auth keys + rules, plus a free field
+  "Other tags" per side (`#r-src-tags`, `#r-dst-tags` in
+  `server/web/js/pages/rules.js`).
 - v0.8.5: workflow "Live test (real server)" (manual, `workflow_dispatch`):
   Linux .deb + Android APK in an emulator (API 30, x86_64) on one runner.
   `test/live/run.sh` and `android_ui.py` (adb + uiautomator; Flutter nodes are

@@ -4,8 +4,17 @@ import Session from "../session.js";
 
 // Lookup tables used to show selectors by name.
 async function loadNames() {
-  const [peers, groups, sites, subnets] = await Promise.all([API.peers(), API.groups(), API.sites(), API.subnets()]);
-  const tags = [...new Set(peers.flatMap((p) => p.tags || []))].sort();
+  const [peers, groups, sites, subnets, keys, rules] = await Promise.all([
+    API.peers(), API.groups(), API.sites(), API.subnets(),
+    API.authKeys().catch(() => []), API.rules().catch(() => []),
+  ]);
+  // Tags of peers, of auth keys (peers that will join) and of rules.
+  const ruleTags = rules.flatMap((r) => [...r.src, ...r.dst]).filter((x) => x.startsWith("tag:")).map((x) => x.slice(4));
+  const tags = [...new Set([
+    ...peers.flatMap((p) => p.tags || []),
+    ...keys.filter((k) => !k.revoked).flatMap((k) => k.tags || []),
+    ...ruleTags,
+  ])].sort();
   return {
     peers, groups, sites, subnets, tags,
     names: {
@@ -76,7 +85,8 @@ function pickList(id, ctx, selected) {
     ...ctx.tags.map((t) => item(`tag:${t}`, UI.selectorLabel(`tag:${t}`, ctx.names), "")),
     ...ctx.peers.map((p) => item(`peer:${p.id}`, UI.selectorLabel(`peer:${p.id}`, ctx.names), p.overlay_ip)),
   ];
-  return `<div class="pick-list" id="${id}">${items.join("")}</div>`;
+  return `<div class="pick-list" id="${id}">${items.join("")}</div>
+    <input type="text" id="${id}-tags" class="mono" style="margin-top:6px;" placeholder="Other tags, for example livetest, car">`;
 }
 
 function ruleModal(el, ctx, r) {
@@ -100,13 +110,22 @@ function ruleModal(el, ctx, r) {
       <button class="btn btn-primary" id="r-save">${isNew ? "Create rule" : "Save"}</button>
     </div>`, { wide: true });
   document.getElementById("r-save").onclick = async () => {
-    const pick = (id) => [...document.querySelectorAll(`#${id} input:checked`)].map((i) => i.value);
+    const pick = (id) => {
+      const out = [...document.querySelectorAll(`#${id} input:checked`)].map((i) => i.value);
+      for (const t of document.getElementById(`${id}-tags`).value.split(",").map((x) => x.trim()).filter(Boolean)) {
+        if (!/^[A-Za-z0-9_.-]+$/.test(t)) throw new Error(`Bad tag "${t}". Use letters, digits, - _ and . only.`);
+        if (!out.includes(`tag:${t}`)) out.push(`tag:${t}`);
+      }
+      return out;
+    };
     let portList;
     try { portList = parsePorts(document.getElementById("r-ports").value); } catch (e) { return UI.toast(e.message, "warn"); }
+    let src, dst;
+    try { src = pick("r-src"); dst = pick("r-dst"); } catch (e) { return UI.toast(e.message, "warn"); }
     const body = {
       name: document.getElementById("r-name").value.trim(),
-      src: pick("r-src"),
-      dst: pick("r-dst"),
+      src,
+      dst,
       proto: document.getElementById("r-proto").value,
       ports: portList,
       enabled: document.getElementById("r-enabled").checked,

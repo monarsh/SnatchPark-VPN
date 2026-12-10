@@ -13,6 +13,19 @@ tests, commit and push to `main`. The `VERSION` change on `main` starts
 `.github/workflows/release.yml`. It creates tag `vX.Y.Z`, builds the files and
 publishes the GitHub release with this section as its notes.
 
+## v0.8.6 — 2026-12-10
+
+### Fixes
+- Web UI, **Add rule**: a tag could be chosen only when a peer already had
+  it. A rule for the peers of a new auth key (for example `tag:livetest`)
+  was not possible before they joined. The lists now also show the tags of
+  auth keys and of rules, and each side has a field **Other tags** for any
+  tag.
+
+### Tests
+- The web UI test makes a key with a tag, finds that tag in the rule form,
+  and saves a rule with a typed tag.
+
 ## v0.8.5 — 2026-12-10
 
 ### Tests

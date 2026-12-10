@@ -540,6 +540,10 @@ destination. Replies to allowed connections always come back.
 
 2. **From (source):** choose who starts the connection.
 3. **To (destination):** choose what they can reach.
+   - The lists show the tags of peers, of auth keys and of other rules.
+   - A tag that is not in the list goes in the field **Other tags** under
+     the list, for example `livetest`. You can add a rule before any peer
+     with that tag joins.
 4. **Protocol:** `any`, `tcp`, `udp` or `icmp`.
 5. **Ports (empty = all):** for tcp and udp. Example: `22, 443, 8000-8100`.
 6. Optional: a **Name**, for example "Admins to all sites".

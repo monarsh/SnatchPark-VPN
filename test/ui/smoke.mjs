@@ -91,6 +91,23 @@ await step("copy buttons work without the Clipboard API (plain HTTP)", async () 
   const cmd = await paste();
   if (!cmd.startsWith("sudo spvpn login --server ") || !cmd.includes(key)) throw new Error("Copy commands copied: " + cmd);
 });
+await step("rule form offers tags of auth keys and takes typed tags", async () => {
+  await page.click("#modal [data-close]"); // "Done" of the key dialog
+  await page.goto(base + "/#/authkeys");
+  await page.click("#key-add");
+  await page.fill("#k-tags", "keytag");
+  await page.click("#k-save");
+  await page.waitForSelector(".key-box");
+  await page.click("#modal [data-close]");
+  await page.goto(base + "/#/rules");
+  await page.click("#rule-add");
+  await page.waitForSelector("#r-src input[value='tag:keytag']");
+  await page.check("#r-src input[value='tag:keytag']");
+  await page.fill("#r-dst-tags", "typedtag");
+  await page.click("#r-save");
+  await page.waitForSelector("#rule-body td:has-text('tag: typedtag')");
+  await page.waitForSelector("#rule-body td:has-text('tag: keytag')");
+});
 await step("users page: change password button and roles", async () => {
   await page.goto(base + "/#/users");
   await page.waitForSelector("#usr-roles");
