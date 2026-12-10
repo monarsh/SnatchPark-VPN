@@ -13,6 +13,17 @@ tests, commit and push to `main`. The `VERSION` change on `main` starts
 `.github/workflows/release.yml`. It creates tag `vX.Y.Z`, builds the files and
 publishes the GitHub release with this section as its notes.
 
+## v0.8.7 — 2026-12-10
+
+### Fixes
+- Live test: when the Android app did not connect, the step "Android pings
+  Linux" passed by mistake. The emulator reached the runner's own tunnel
+  address, not the Linux peer through the VPN. Now the pings run only when
+  Android has an overlay IP.
+- Live test: the summary tells you to use a **reusable** auth key when the
+  server answers "Auth key was already used". The Linux peer and the Android
+  app both sign in with the key from `SPVPN_LIVE_AUTHKEY`.
+
 ## v0.8.6 — 2026-12-10
 
 ### Fixes

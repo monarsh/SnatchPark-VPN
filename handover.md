@@ -34,7 +34,7 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   Put no model names in code, commits or docs.
 - **Secrets:** never commit keys, passwords or a real `server.yaml`.
 
-## Current version: 0.8.6
+## Current version: 0.8.7
 
 Phase 1 is done: server, web UI, peer core, Linux peer, packages, Docker
 image, CI and release workflows. v0.2.0 adds:
@@ -46,6 +46,11 @@ image, CI and release workflows. v0.2.0 adds:
   (run from a local machine with `user@server`); `scripts/remote.sh` runs
   on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
 - **Release workflow** creates the tag from `VERSION`.
+- v0.8.7: `test/live/run.sh` pings only when Android has an overlay IP (a
+  ping to the runner's own tunnel IP gave a false pass). The secret
+  `SPVPN_LIVE_AUTHKEY` must be a **reusable** key with tag `livetest`; two
+  peers sign in with it. First real-server run (48538095408) failed for a
+  one-use key.
 - v0.8.6: rule form tags = peers + auth keys + rules, plus a free field
   "Other tags" per side (`#r-src-tags`, `#r-dst-tags` in
   `server/web/js/pages/rules.js`).
