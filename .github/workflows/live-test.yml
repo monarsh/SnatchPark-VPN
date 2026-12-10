@@ -1,0 +1,116 @@
+name: Live test (real server)
+
+# Manual run: Actions → "Live test (real server)" → Run workflow.
+# A Linux peer (released .deb) and the Android app (released APK, emulator)
+# sign in on a real SnatchPark server, connect and ping each other.
+# Needs the repository secrets SPVPN_LIVE_SERVER (for example
+# http://vpn.example.com:8080) and SPVPN_LIVE_AUTHKEY (reusable,
+# pre-approved, tag "livetest"), and the rule tag:livetest → tag:livetest.
+# Logs and artifacts of a public repository are public: GitHub hides the
+# secret values, but not the peer names, overlay IPs or paths.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release to test (empty = the VERSION file)
+        required: false
+        default: ""
+      target:
+        description: "live = the server in the secrets; local = a server on the runner (checks this workflow)"
+        type: choice
+        options: [live, local]
+        default: live
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    name: Linux + Android on the real server
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        run: |
+          V="${{ inputs.version }}"; [ -n "$V" ] || V=$(cat VERSION)
+          echo "V=$V" >> "$GITHUB_ENV"
+          echo "## Live test v$V (${{ inputs.target }} server)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Download release v${{ env.V }}
+        run: gh release download "v$V" -R "$GITHUB_REPOSITORY" -D rel -p "spvpn_${V}_amd64.deb" -p "spvpn-android-${V}-x86_64.apk" -p "spvpn-server_${V}_amd64.deb"
+      - name: Server from the secrets
+        if: inputs.target == 'live'
+        env:
+          SERVER: ${{ secrets.SPVPN_LIVE_SERVER }}
+          KEY: ${{ secrets.SPVPN_LIVE_AUTHKEY }}
+        run: |
+          [ -n "$SERVER" ] && [ -n "$KEY" ] || { echo "Set the secrets SPVPN_LIVE_SERVER and SPVPN_LIVE_AUTHKEY"; exit 1; }
+          echo "SPVPN_LIVE_SERVER=$SERVER" >> "$GITHUB_ENV"
+          echo "SPVPN_LIVE_AUTHKEY=$KEY" >> "$GITHUB_ENV"
+      - name: Server on this runner (target local)
+        if: inputs.target == 'local'
+        run: |
+          sudo apt-get install -y ./rel/spvpn-server_${V}_amd64.deb
+          IP=$(hostname -I | awk '{print $1}')
+          sudo tee /etc/spvpn/server.yaml >/dev/null <<CFG
+          listen: ":8080"
+          db_path: "/var/lib/spvpn-server/spvpn.db"
+          stun_listen: ":3478"
+          turn_enabled: true
+          turn_public_ip: "$IP"
+          idle_minutes: 0
+          CFG
+          sudo systemctl restart spvpn-server
+          URL=http://$IP:8080
+          for i in $(seq 30); do curl -fsS "$URL/api/health" >/dev/null 2>&1 && break; sleep 1; done
+          export SPVPN_COOKIES=$RUNNER_TEMP/cookies.txt
+          python3 test/e2e/api.py "$URL" login admin admin
+          python3 test/e2e/api.py "$URL" password admin "local-$GITHUB_RUN_ID"
+          KEY=$(python3 test/e2e/api.py "$URL" authkey livetest)
+          echo "::add-mask::$KEY"
+          python3 test/e2e/api.py "$URL" rule tag:livetest tag:livetest
+          echo "SPVPN_LIVE_SERVER=$URL" >> "$GITHUB_ENV"
+          echo "SPVPN_LIVE_AUTHKEY=$KEY" >> "$GITHUB_ENV"
+      - name: Server answers
+        run: curl -fsS -m 15 "$SPVPN_LIVE_SERVER/api/health" && echo
+      - name: Linux peer (package spvpn) signs in
+        run: |
+          sudo apt-get install -y ./rel/spvpn_${V}_amd64.deb
+          sudo systemctl enable --now spvpn
+          sudo spvpn login --server "$SPVPN_LIVE_SERVER" --authkey "$SPVPN_LIVE_AUTHKEY" --hostname "gh-linux-$GITHUB_RUN_ID"
+          for i in $(seq 60); do spvpn status --json >/dev/null 2>&1 && break; sleep 2; done
+          spvpn status
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android app signs in, connects; both peers ping
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          APK: rel/spvpn-android-${{ env.V }}-x86_64.apk
+          OUT: out
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash test/live/run.sh
+      - name: Summary
+        if: always()
+        run: |
+          cat out/summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          echo "Delete the peers gh-linux-$GITHUB_RUN_ID and gh-android-$GITHUB_RUN_ID on the Peers page." >> "$GITHUB_STEP_SUMMARY"
+      - name: Linux peer logs out
+        if: always()
+        run: |
+          sudo journalctl -u spvpn --no-pager | tail -n 80 > out/linux-daemon.log 2>/dev/null || true
+          sudo spvpn logout || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-test
+          path: out
