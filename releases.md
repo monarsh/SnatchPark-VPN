@@ -13,6 +13,15 @@ tests, commit and push to `main`. The `VERSION` change on `main` starts
 `.github/workflows/release.yml`. It creates tag `vX.Y.Z`, builds the files and
 publishes the GitHub release with this section as its notes.
 
+## v0.8.3 — 2026-12-10
+
+### Docs
+- `docs/manual.md`: new part "Choose the overlay range". The default
+  `100.64.0.0/16` is in the CGNAT block `100.64.0.0/10`. It explains the
+  risk with ISP gateways in that block, how to check it, how to choose
+  another range before peers enroll, and that a later change needs a reset.
+  New row in "Problems".
+
 ## v0.8.2 — 2026-12-10
 
 ### Docs

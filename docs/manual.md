@@ -20,7 +20,8 @@ connect, and how to run the system after that. Do steps 1 to 8 in order.
 Words in this manual:
 
 - **Peer:** a device in the VPN (PC, phone, router).
-- **Overlay IP:** the VPN address of a peer, in `100.64.0.0/16`.
+- **Overlay IP:** the VPN address of a peer, in `100.64.0.0/16` (you can
+  change the range: see "Choose the overlay range" in section 1).
 - **Auth key:** a one-time or reusable key that lets a device join.
 - **Direct path:** peers send traffic to each other.
 - **Relay path:** traffic goes through the TURN relay on the server. The
@@ -165,6 +166,47 @@ The machine can also run other web sites and back-ends.
 - Use `--port N` if port 8080 is in use. The script stops if another
   program uses the port.
 - UDP 3478 and 49160–49360 must be free for SnatchPark.
+
+### Choose the overlay range (before the first peer)
+
+Peers get their VPN address from `overlay_cidr` (default `100.64.0.0/16`).
+Site subnets get mapped ranges from `mapped_pools` (default `100.96.0.0/11`,
+then `240.0.0.0/4`).
+
+`100.64.0.0/16` and `100.96.0.0/11` are in `100.64.0.0/10`. This is the
+shared address space for carrier-grade NAT (CGNAT, RFC 6598). It is not a
+LAN range and it is not on the public internet, so it seldom clashes. It is
+the same block that Tailscale uses.
+
+The risk: some ISPs (mobile networks, some fiber providers) give their
+customers a WAN address in `100.64.0.0/10`. A peer sends all of
+`overlay_cidr` into the tunnel. If the ISP gateway or DNS server of that
+peer is inside `overlay_cidr`, the peer cannot reach it and loses internet.
+
+Check a device on each network that your peers use:
+
+```bash
+ip route        # Linux: look at "default via ..." and the WAN address
+```
+
+On Windows use `ipconfig`; on a phone, see the Wi-Fi or mobile network details.
+
+If a gateway or DNS address is inside `100.64.0.0/16`, choose another range.
+Do this before any peer enrolls:
+
+1. Edit `/etc/spvpn/server.yaml`, for example `overlay_cidr: "100.88.0.0/16"`.
+2. Run `sudo systemctl restart spvpn-server`.
+
+Rules for the range:
+
+- Use a range that no LAN of a peer or of a site uses. Do not use
+  `10.255.0.0/16` if a site LAN is `10.0.0.0/8`.
+- It must not overlap `mapped_pools`. The server does not start if it does.
+- A `/16` gives about 65,000 peers.
+
+Change it later only with a fresh start. Peers keep their old address, and
+it is no longer inside the tunnel route. Run `./scripts/reset.sh user@server`
+(section 10) and enroll every peer again.
 
 ### Docker (instead of the script)
 
@@ -724,7 +766,7 @@ Restart after a change: `sudo systemctl restart spvpn-server`.
 | `tls_cert`, `tls_key` | empty | PEM files for built-in HTTPS |
 | `base_path` | empty | Path prefix when a proxy serves the UI under a path, for example `/vpn` |
 | `db_path` | `/var/lib/spvpn-server/spvpn.db` | The database file |
-| `overlay_cidr` | `100.64.0.0/16` | Peer VPN addresses |
+| `overlay_cidr` | `100.64.0.0/16` | Peer VPN addresses (CGNAT block; see "Choose the overlay range"). Change only before peers enroll |
 | `mapped_pools` | `100.96.0.0/11`, `240.0.0.0/4` | Ranges for mapped site subnets, in order |
 | `stun_listen` | `:3478` | STUN and TURN (UDP) |
 | `turn_enabled` | `true` | Turn the relay on or off |
@@ -792,6 +834,7 @@ device key.
 | Peer waits for approval | Approve it on **Peers** |
 | Peers online, but ping fails | Add an access rule. The default is deny |
 | Path is always relay | Both peers are behind strict NAT. Open UDP 41641 on one side |
+| Peer loses internet when the VPN is on | Its ISP gateway or DNS is inside `overlay_cidr` (CGNAT, `100.64.0.0/10`). See "Choose the overlay range" in section 1 |
 | Path is none | Server UDP 3478 and 49160–49360 are open; `turn_public_ip` is the public IP |
 | Windows: "service is not running" | Start "SnatchPark VPN" in Services (`services.msc`), or reinstall the MSI |
 | Windows: no ping from other peers | Allow ICMPv4 in Windows Defender Firewall (the VPN adapter is a Public network) |
