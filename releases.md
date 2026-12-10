@@ -8,10 +8,35 @@ Versions follow [semantic versioning](https://semver.org): `MAJOR.MINOR.PATCH`.
   current server and peers.
 - **PATCH:** a fix or a docs change with no new feature.
 
+Each fix or change is a **pre-release** `X.Y.Z-rc.N` (for example
+`0.8.8-rc.1`, `0.8.8-rc.2`). The owner decides when to release the
+**production** version `X.Y.Z`. Its section concludes all its pre-releases.
+
 Each release: bump `VERSION`, add a section here, update `handover.md`, run the
 tests, commit and push to `main`. The `VERSION` change on `main` starts
-`.github/workflows/release.yml`. It creates tag `vX.Y.Z`, builds the files and
-publishes the GitHub release with this section as its notes.
+`.github/workflows/release.yml`. It creates tag `vX.Y.Z-rc.N` (a GitHub
+pre-release) or `vX.Y.Z` (the latest release), builds the files and publishes
+the release with this section as its notes.
+
+## v0.8.8-rc.1 — 2026-12-10
+
+Pre-release.
+
+### Changes
+- Releases: each fix or change is now a pre-release `X.Y.Z-rc.N` with tag
+  `vX.Y.Z-rc.N`. GitHub marks it "Pre-release". The production release
+  `X.Y.Z` comes only when the owner asks, and its notes conclude its
+  pre-releases.
+- New `scripts/version.sh` gives each package its version form:
+  - deb and ipk: `0.8.8~rc1` inside the package, so it sorts before `0.8.8`.
+  - apk (OpenWrt 25.12): `0.8.8_rc1`.
+  - Android and Apple build number: `(X*10000 + Y*100 + Z)*100 + N`, with
+    N = 99 for production. It grows with each release.
+  - Windows MSI: version `X.Y.Z.N`. The production MSI replaces a
+    pre-release of the same `X.Y.Z`.
+- File names on a release use the tag form, for example
+  `spvpn_0.8.8-rc.1_amd64.deb`.
+- Docker: only a production release moves the tag `latest`.
 
 ## v0.8.7 — 2026-12-10
 

@@ -86,7 +86,7 @@ jobs:
         working-directory: apps/spvpn
         run: |
           flutter pub get
-          flutter build linux --release --build-name "$(cat ../../VERSION)"
+          flutter build linux --release --build-name "$(../../scripts/version.sh num)"
       - name: GUI smoke test (Xvfb)
         run: xvfb-run -a -s "-screen 0 1280x800x24" ./test/linux/gui-smoke.sh apps/spvpn/build/linux/x64/release/bundle "$PWD/bin/spvpn" out/smoke
       - name: Package (.deb and AppImage)
@@ -135,9 +135,8 @@ jobs:
       - name: APKs (per ABI and universal)
         working-directory: apps/spvpn
         run: |
-          V=$(cat ../../VERSION)
-          IFS=. read -r MA MI PA <<< "$V"
-          CODE=$((MA * 10000 + MI * 100 + PA))
+          V=$(../../scripts/version.sh full)
+          CODE=$(../../scripts/version.sh code)
           flutter pub get
           flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64,android-x64 \
             --build-name "$V" --build-number "$CODE"
@@ -234,9 +233,8 @@ jobs:
         env:
           XCODE_XCCONFIG_FILE: ${{ github.workspace }}/packaging/apple/unsigned.xcconfig
         run: |
-          V=$(cat ../../VERSION)
-          IFS=. read -r MA MI PA <<< "$V"
-          CODE=$((MA * 10000 + MI * 100 + PA))
+          V=$(../../scripts/version.sh num)
+          CODE=$(../../scripts/version.sh code)
           flutter pub get
           flutter build ios --release --no-codesign --build-name "$V" --build-number "$CODE"
           flutter build macos --release --build-name "$V" --build-number "$CODE"

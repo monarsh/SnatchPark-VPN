@@ -12,7 +12,7 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 VERSION=${VERSION:-$(cat "$ROOT/VERSION")}
-PKGVER="${VERSION}-r1"
+PKGVER="$(VERSION=$VERSION "$ROOT/scripts/version.sh" opkg)-r1"   # 0.8.8~rc1-r1 or 0.8.8-r1
 OUT=$(realpath -m "${1:-$ROOT/dist/openwrt}")
 STAGE="$OUT/stage"
 SRC="$ROOT/clients/openwrt"

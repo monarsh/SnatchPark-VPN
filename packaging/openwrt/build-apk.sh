@@ -14,6 +14,8 @@ cd "$W/stage"
 for meta in *.meta; do
 	NAME= VERSION= ARCH= DEPENDS= DESC= SCRIPTS=
 	. "./$meta"
+	# opkg pre-release "0.8.8~rc1-r1" is "0.8.8_rc1-r1" in apk-tools.
+	VERSION=$(echo "$VERSION" | sed 's/~rc/_rc/')
 	dir="$NAME-$ARCH"
 	deps=$(echo "$DEPENDS" | tr -d ',')
 	# apk names arch-independent packages "noarch" (opkg: "all").

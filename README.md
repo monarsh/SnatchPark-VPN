@@ -188,3 +188,5 @@ Actions → "Live test (real server)" → Run workflow. It needs the secrets
 
 Versions, release notes and the handover for the next session are in
 `VERSION`, `releases.md` and `handover.md`.
+Each change is a pre-release `vX.Y.Z-rc.N`. The production release `vX.Y.Z`
+is the "Latest" release on GitHub.

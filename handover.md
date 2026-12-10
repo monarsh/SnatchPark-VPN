@@ -12,17 +12,28 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   5. One word for one meaning; no synonyms.
   6. No preamble, proverbs or empty sentences.
   7. Do not repeat the owner's question.
-- **Every fix or change is a release** (semantic versioning; `releases.md`
-  header explains MAJOR/MINOR/PATCH):
-  1. Bump `VERSION` (`X.Y.Z`).
-  2. Add a `## vX.Y.Z — YYYY-MM-DD` section at the top of `releases.md`.
+- **Every fix or change is a pre-release** (owner rule since 0.8.8; semantic
+  versioning; `releases.md` header explains MAJOR/MINOR/PATCH):
+  1. Bump `VERSION` to the next `X.Y.Z-rc.N` (the next rc of the coming
+     production version; N starts at 1). Also `apps/spvpn/pubspec.yaml`.
+  2. Add a `## vX.Y.Z-rc.N — YYYY-MM-DD` section at the top of `releases.md`.
   3. Update this file (current version, state, open items).
   4. Run the tests (`make test`, `make e2e` as root, UI smoke test).
   5. Commit, push to `main` (`git push origin HEAD:main`), also push the
      session branch if the session names one.
   6. The `VERSION` change on `main` starts `.github/workflows/release.yml`.
-     It creates tag `vX.Y.Z` and the GitHub release. A session cannot push
-     tags (the git proxy refuses them), so do not push tags by hand.
+     It creates tag `vX.Y.Z-rc.N` and a GitHub **pre-release**. A session
+     cannot push tags (the git proxy refuses them), so do not push tags.
+- **Production release only when the owner asks.** Set `VERSION` to `X.Y.Z`.
+  Add `## vX.Y.Z — date` at the top of `releases.md`: it concludes all
+  `vX.Y.Z-rc.*` sections since the previous production version (merge them
+  into one list; keep the rc sections below). The workflow then makes the
+  release "Latest" and moves the Docker tag `latest`.
+- **Version forms:** `scripts/version.sh full|num|n|code|pre|opkg|apk`.
+  deb/ipk use `X.Y.Z~rcN` inside (sorts before `X.Y.Z`); apk uses
+  `X.Y.Z_rcN`; file names on the release use `X.Y.Z-rc.N`. Android/Apple
+  build number = `(MA*10000+MI*100+PA)*100 + N` (production N = 99). MSI
+  version `X.Y.Z.N` with `AllowSameVersionUpgrades`.
 - **CI runners:** the repository is public, so workflows use GitHub-hosted
   runners (`ubuntu-latest`; later `windows-latest`, `macos-latest`). Use a
   self-hosted runner only if the repository becomes private.
@@ -34,7 +45,7 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   Put no model names in code, commits or docs.
 - **Secrets:** never commit keys, passwords or a real `server.yaml`.
 
-## Current version: 0.8.7
+## Current version: 0.8.8-rc.1 (pre-release; last production: 0.8.7)
 
 Phase 1 is done: server, web UI, peer core, Linux peer, packages, Docker
 image, CI and release workflows. v0.2.0 adds:
@@ -46,6 +57,11 @@ image, CI and release workflows. v0.2.0 adds:
   (run from a local machine with `user@server`); `scripts/remote.sh` runs
   on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
 - **Release workflow** creates the tag from `VERSION`.
+- v0.8.8-rc.1: pre-release process (`scripts/version.sh`, `release.yml`
+  `--prerelease`, Docker `latest` only for production).
+- Live test on the real server: the owner's second run did not appear in
+  Actions (last run 48538095408). Wait for the owner to start it again with a
+  **reusable** key in `SPVPN_LIVE_AUTHKEY`.
 - v0.8.7: `test/live/run.sh` pings only when Android has an overlay IP (a
   ping to the runner's own tunnel IP gave a false pass). The secret
   `SPVPN_LIVE_AUTHKEY` must be a **reusable** key with tag `livetest`; two

@@ -8,8 +8,11 @@ $PSNativeCommandUseErrorActionPreference = $true
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 Set-Location $root
 $v = (Get-Content VERSION -Raw).Trim()
-$p = $v.Split('.')
-$code = [int]$p[0] * 10000 + [int]$p[1] * 100 + [int]$p[2]
+# Same forms as scripts/version.sh: X.Y.Z or X.Y.Z-rc.N.
+if ($v -notmatch '^(\d+)\.(\d+)\.(\d+)(-rc\.([1-9]|[1-8]\d|9[0-8]))?$') { throw "bad VERSION '$v'" }
+$num = "$($Matches[1]).$($Matches[2]).$($Matches[3])"
+# Windows version fields are at most 65535: the build number is N (rc.N) or 99.
+$code = if ($Matches[5]) { [int]$Matches[5] } else { 99 }
 $bin = "$root\build\windows\bin"
 $dist = "$root\dist"
 New-Item -ItemType Directory -Force $bin, $dist | Out-Null
@@ -30,7 +33,7 @@ Copy-Item "$root\build\windows\wintun\wintun\LICENSE.txt" "$bin\wintun-LICENSE.t
 Write-Host "==> Flutter app"
 Push-Location apps/spvpn
 flutter pub get
-flutter build windows --release --build-name $v --build-number $code
+flutter build windows --release --build-name $num --build-number $code
 Pop-Location
 $app = "$root\apps\spvpn\build\windows\x64\runner\Release"
 # Visual C++ runtime next to the app: a new Windows may not have it.
@@ -46,7 +49,7 @@ if (-not (Get-Command wix -ErrorAction SilentlyContinue)) {
 wix extension add -g WixToolset.Firewall.wixext/5.0.2
 $msi = "$dist\spvpn-windows-$v-x64.msi"
 wix build packaging/windows/spvpn.wxs -arch x64 -ext WixToolset.Firewall.wixext `
-  -d "Version=$v" -d "AppDir=$app" -d "BinDir=$bin" `
+  -d "Version=$num.$code" -d "AppDir=$app" -d "BinDir=$bin" `
   -d "IconFile=$root\apps\spvpn\windows\runner\resources\app_icon.ico" -o $msi
 
 Write-Host "==> zip (CLI and service, no GUI)"

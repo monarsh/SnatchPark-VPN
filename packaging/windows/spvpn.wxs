@@ -8,7 +8,11 @@
      xmlns:fw="http://wixtoolset.org/schemas/v4/wxs/firewall">
   <Package Name="SnatchPark VPN" Manufacturer="SnatchPark" Version="$(Version)"
            UpgradeCode="902dae1a-c1ad-4678-8c6b-1e32ee63b7fe" Scope="perMachine" Compressed="yes">
-    <MajorUpgrade DowngradeErrorMessage="A newer version of SnatchPark VPN is installed." />
+    <!-- MSI compares only X.Y.Z, so X.Y.Z-rc.N and X.Y.Z have the same
+         version: AllowSameVersionUpgrades lets the production MSI replace a
+         pre-release of the same X.Y.Z. -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of SnatchPark VPN is installed." />
     <MediaTemplate EmbedCab="yes" />
 
     <Icon Id="AppIcon" SourceFile="$(IconFile)" />

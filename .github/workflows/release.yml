@@ -2,6 +2,8 @@ name: Release
 
 # A change to VERSION on main (or a tag vX.Y.Z, or a manual run) builds and
 # publishes release vX.Y.Z. The release job creates the tag when it is missing.
+# VERSION X.Y.Z-rc.N makes a GitHub pre-release (tag vX.Y.Z-rc.N); X.Y.Z makes
+# the production release. Only production moves the Docker tag "latest".
 on:
   push:
     branches: [main]
@@ -19,6 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.v.outputs.tag }}
+      pre: ${{ steps.v.outputs.pre }}
       exists: ${{ steps.v.outputs.exists }}
     steps:
       - uses: actions/checkout@v4
@@ -26,7 +29,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          tag="v$(cat VERSION)"
+          tag="v$(scripts/version.sh full)"
+          echo "pre=$(scripts/version.sh pre)" >> "$GITHUB_OUTPUT"
           if [ "${GITHUB_REF_TYPE}" = tag ] && [ "${GITHUB_REF_NAME}" != "$tag" ]; then
             echo "tag ${GITHUB_REF_NAME} does not match VERSION ($tag)"; exit 1
           fi
@@ -119,7 +123,7 @@ jobs:
           build-args: VERSION=${{ needs.meta.outputs.tag }}
           tags: |
             ${{ steps.img.outputs.name }}:${{ needs.meta.outputs.tag }}
-            ${{ steps.img.outputs.name }}:latest
+            ${{ needs.meta.outputs.pre == 'false' && format('{0}:latest', steps.img.outputs.name) || '' }}
 
   release:
     name: GitHub release
@@ -138,9 +142,15 @@ jobs:
         run: |
           awk -v tag="## ${TAG} " 'index($0, tag) == 1 {on=1; next} /^## v/ {on=0} on' releases.md > notes.md
           test -s notes.md
+          # deb and ipk versions of a pre-release have "~" (0.8.8~rc.1): it
+          # sorts before 0.8.8. File names use the tag form 0.8.8-rc.1.
+          for f in out/*~*; do [ -e "$f" ] || continue; g=${f//\~rc./-rc.}; g=${g//\~rc/-rc.}; mv "$f" "$g"; echo "renamed $f -> $g"; done
           (cd out && sha256sum * > SHA256SUMS)
       - name: Publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.meta.outputs.tag }}
-        run: gh release create "$TAG" out/* --title "$TAG" --notes-file notes.md --target "$GITHUB_SHA"
+          PRE: ${{ needs.meta.outputs.pre }}
+        run: |
+          flag=--latest; [ "$PRE" = true ] && flag=--prerelease
+          gh release create "$TAG" out/* --title "$TAG" --notes-file notes.md --target "$GITHUB_SHA" $flag
