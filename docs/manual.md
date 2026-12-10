@@ -13,7 +13,7 @@ connect, and how to run the system after that. Do steps 1 to 8 in order.
 | 6. Make groups | Admin | Web UI → Groups |
 | 7. Add access rules | Admin | Web UI → Access Rules |
 | 8. Check the connection | Anyone | Web UI → Dashboard, peer status |
-| 9. (Optional) Connect a site LAN | Admin | Web UI → Sites / Subnets |
+| 9. (Optional) Connect a site LAN | Admin | Web UI → Sites & Subnets |
 | 10. Upgrade, back up, reset, remove | Admin | Your computer, server, peers |
 | 11. Reference | Anyone | Config keys, commands, files, ports |
 
@@ -28,6 +28,44 @@ Words in this manual:
 - **Site router:** a peer that connects a LAN (a "site") to the VPN.
 - **Mapped address:** the address that VPN peers use for a LAN host. The
   server gives each site LAN its own mapped range.
+
+How the parts work together:
+
+```mermaid
+flowchart LR
+  admin["Admin<br/>web browser"] -- "HTTPS: web UI" --> srv
+  subgraph srv["SnatchPark server"]
+    api["Web UI + API<br/>TCP 8080 / 443"]
+    stun["STUN + TURN relay<br/>UDP 3478, 49160-49360"]
+    db[("SQLite<br/>database")]
+    api --- db
+  end
+  subgraph peers["Peers (WireGuard, overlay 100.64.0.0/16)"]
+    linux["Linux PC<br/>spvpn + app"]
+    win["Windows PC<br/>service + app"]
+    phone["Android / iPhone<br/>app"]
+    router["OpenWrt router<br/>site router"]
+  end
+  linux & win & phone & router -- "enroll, peer list, rules" --> api
+  linux & win & phone & router -. "find public address" .-> stun
+  linux <== "direct path (best)" ==> win
+  phone <-. "relay path (last option)" .-> stun
+  router --- lan["Site LAN<br/>cameras, PLCs, PCs"]
+```
+
+- The server never carries normal traffic on a direct path. It gives each
+  peer its address, the other peers and the rules.
+- Peers send traffic straight to each other (WireGuard). Only when that
+  fails for 6 seconds, traffic goes through the TURN relay.
+
+The order of the work:
+
+```mermaid
+flowchart LR
+  s1["1 Install<br/>server"] --> s2["2 First<br/>sign-in"] --> s3["3 Auth<br/>key"] --> s4["4 Enroll<br/>peers"]
+  s4 --> s5["5 Approve"] --> s6["6 Groups"] --> s7["7 Rules"] --> s8["8 Check"]
+  s8 -.-> s9["9 Site LAN<br/>(optional)"]
+```
 
 What you need:
 
@@ -142,7 +180,13 @@ database is in the volume `spvpn-data` (`/data/spvpn.db` in the container).
 
 1. Open `http://SERVER:8080` (or `https://your-host`).
 2. Sign in as `admin` with password `admin`.
+
+   ![Sign-in page](images/web/web-login.png)
+
 3. The server asks for a new password. Set it.
+
+   ![Change password page](images/web/web-password.png)
+
 4. Optional: open **Users** and add more people.
    - **Admin:** can do everything, also users, settings and access rules.
    - **Operator:** can approve peers, make auth keys and see status. An
@@ -153,20 +197,32 @@ database is in the volume `spvpn-data` (`/data/spvpn.db` in the container).
    top bar.
 6. To stop a user, edit the user and turn off **Active (can log in)**.
 
+![Users page with the Roles card](images/web/web-users.png)
+
 The web UI signs a user out after 30 idle minutes (`idle_minutes`). Each
 change is written to the **Audit Log** (time, user, action and detail).
+
+![Audit Log page](images/web/web-audit.png)
 
 ## 3. Make an auth key
 
 1. Open **Auth Keys**, then click **Create key**.
+
+   ![Auth Keys page](images/web/web-authkeys.png)
+
 2. Fill in the form:
    - **Description:** for example "office PCs".
    - **Tags given to new peers:** for example `car`. Rules can use tags.
    - **Expires after (hours):** 0 means never.
    - **Reusable:** on = many devices can use the key. Off = one use.
    - **Pre-approved:** on = new peers join without approval (skip step 5).
+
+   ![Create key form](images/web/web-authkey-add.png)
+
 3. Click **Create key**. Copy the key (`spk_...`) now. The server shows it
    only once. **Copy commands** gives the Linux commands with the key.
+
+   ![Auth key created](images/web/web-authkey-created.png)
 
 Keep the key secret. Anyone with a reusable key can add devices until you
 **Revoke** it. A revoked or expired key does not remove peers that already
@@ -179,6 +235,42 @@ To approve every new peer without an admin, set `auto_approve: true` in
 
 You need two values: the server URL (for example `https://vpn.example.com`)
 and the auth key. Get the files from the GitHub release page.
+
+What happens when a device signs in:
+
+```mermaid
+sequenceDiagram
+  participant D as Device (app or spvpn)
+  participant S as Server
+  participant A as Admin
+  participant P as Other peers
+  D->>S: Sign in: server URL + auth key + device public key
+  S-->>D: Peer ID, overlay IP (100.64.x.y)
+  alt key is not pre-approved
+    S->>A: Peers page: "Needs approval"
+    A->>S: Approve
+  end
+  D->>S: Ask for the peer list (long poll)
+  S-->>D: Peers allowed by the rules, their keys and addresses
+  S-->>P: This new peer (if the rules allow it)
+  D->>P: WireGuard handshake, direct or through the relay
+```
+
+The app is the same on every platform. Phones use a bottom bar. Wide
+screens (PC, Mac, tablet, car) use a side bar like the web UI.
+
+| Sign in | Status | Peers | Settings |
+|---|---|---|---|
+| ![App sign-in, phone](images/app/app-phone-signin.png) | ![App status, phone](images/app/app-phone-status.png) | ![App peers, phone](images/app/app-phone-peers.png) | ![App settings, phone](images/app/app-phone-settings.png) |
+
+- **Sign in:** server URL, auth key, optional device name.
+- **Status:** **Connect** or **Disconnect**, the overlay IP, the number of
+  direct and relay paths, and the traffic.
+- **Peers:** each peer with its overlay IP, path (direct, relay, offline)
+  and latency.
+- **Settings:** server, version, **Show logs** and **Sign out**.
+
+The pictures use demo data.
 
 ### Linux (Debian, Ubuntu, Mint)
 
@@ -197,6 +289,24 @@ sudo systemctl enable --now spvpn
 
 Another user: `sudo usermod -aG snatchpark USER`, then that user logs out
 and in. Other users can see the status, but they cannot change the VPN.
+
+![Linux app: sign in](images/app/app-desktop-signin.png)
+
+![Linux app: status](images/app/app-desktop-status.png)
+
+How the Linux parts fit:
+
+```mermaid
+flowchart LR
+  gui["spvpn-gui<br/>(app)"] -- "local API" --> sock["socket<br/>/run/spvpn/spvpn.sock"]
+  cli["spvpn status / up / down"] --> sock
+  sock --> d["spvpn daemon<br/>(systemd service, root)"]
+  d --> tun["TUN spvpn0<br/>routes"]
+  d -- "UDP 41641" --> net(("Internet"))
+```
+
+The daemon checks each caller. Reads are open. Changes need root or the
+group `snatchpark`.
 
 Server or desktop without the app (CLI):
 
@@ -240,6 +350,10 @@ The same app works on phones, tablets and car head units (landscape, large
 buttons). To start the VPN after each reboot, turn on **Always-on VPN**:
 Android **Settings** → **Network** → **VPN** → gear icon of SnatchPark VPN.
 
+Car head unit (landscape):
+
+![App on a car head unit](images/app/app-car-status.png)
+
 ### Windows 10 and 11 (x64)
 
 1. Download `spvpn-windows-VERSION-x64.msi` and run it. Windows asks for
@@ -250,6 +364,10 @@ Android **Settings** → **Network** → **VPN** → gear icon of SnatchPark VPN
    The tunnel starts at once. It starts again after a reboot.
 4. **Disconnect** on the Status page stops the tunnel. It stays down after a
    reboot until you click **Connect**.
+
+The Windows, Mac and Linux app looks like this (the Peers page):
+
+![Desktop app: peers](images/app/app-desktop-peers.png)
 
 Command line (PowerShell or cmd):
 
@@ -315,6 +433,10 @@ apk add --allow-untrusted /tmp/snatchpark-*.apk /tmp/luci-app-snatchpark-*-noarc
 Then open LuCI → **VPN** → **SnatchPark VPN** → **Settings**. Enter the
 server URL and the auth key, and enroll. The **Status** page shows the peers.
 
+![LuCI: SnatchPark VPN settings](images/luci/luci-settings.png)
+
+![LuCI: SnatchPark VPN status](images/luci/luci-status.png)
+
 The package adds the firewall zone `spvpn` and allows UDP 41641 from the
 WAN. It needs about 8 MB of flash. Settings are in `/etc/config/snatchpark`
 (`enabled`, `server`, `port`). Command line on the router:
@@ -332,6 +454,9 @@ An OpenWrt router is the best site router (section 9).
 Skip this step if the key was **Pre-approved**.
 
 1. Open **Peers**. New devices show **Needs approval**.
+
+   ![Peers page](images/web/web-peers.png)
+
 2. Click **Approve** on each peer that you know.
 3. Optional: click the peer to set its **Name** and **Tags**.
 
@@ -343,6 +468,8 @@ Edit a peer (✎ on its row):
 - **Name:** the name in rules and lists.
 - **Tags (comma separated):** for example `field, car`. Rules can use them.
 - **Site router of:** make this peer the router of a site (section 9).
+
+![Edit peer](images/web/web-peer-edit.png)
 
 Delete a peer (🗑): the device leaves the network at once. To join again,
 it needs a new auth key. Use the search box to filter by name, IP, OS, tag
@@ -356,6 +483,8 @@ A group is a list of peers. Rules can use it as `group:NAME`.
 2. Enter a **Name**, for example `admins`.
 3. Tick the **Members** (peers), then **Create group**.
 
+![Add group](images/web/web-group-add.png)
+
 Use groups for people's devices, and tags for device types (from the auth key).
 
 ## 7. Add access rules
@@ -364,6 +493,9 @@ The network denies all traffic by default. Each rule lets a source reach a
 destination. Replies to allowed connections always come back.
 
 1. Open **Access Rules**, then add a rule.
+
+   ![Add rule form](images/web/web-rule-add.png)
+
 2. **From (source):** choose who starts the connection.
 3. **To (destination):** choose what they can reach.
 4. **Protocol:** `any`, `tcp`, `udp` or `icmp`.
@@ -389,7 +521,19 @@ Examples:
 - Car units to one server: From `tag:car` → To `peer:office-gw`, ports `443`.
 
 Rule changes reach the peers in a few seconds. You do not restart anything.
-The **Reachability** table under the rules shows who can reach whom.
+The **Reachability** table under the rules shows who can reach whom (✓ =
+the row can open a connection to the column).
+
+![Access Rules page with the reachability table](images/web/web-rules.png)
+
+How a peer decides about a packet:
+
+```mermaid
+flowchart TD
+  pkt["New connection from A to B"] --> r{"Is there an enabled rule<br/>From A → To B<br/>for this protocol and port?"}
+  r -- yes --> ok["Allow. Replies come back"]
+  r -- no --> deny["Drop (default deny)"]
+```
 
 ## 8. Check the connection
 
@@ -397,11 +541,15 @@ The **Reachability** table under the rules shows who can reach whom.
 routers, sites and subnets, direct and relay paths, TURN allocations, and
 the path of each peer to the others.
 
+![Dashboard](images/web/web-dashboard.png)
+
 **Web UI → Settings:** the server values: release version, **Control URL
 (give to peers)**, overlay range, mapped pools, STUN/TURN address, TURN
 public IP and relay ports. To change them, edit `/etc/spvpn/server.yaml`
 and restart the server. If **TURN public IP** shows "not set", the relay
 does not work for peers.
+
+![Settings page](images/web/web-settings.png)
 
 **Linux:**
 
@@ -430,6 +578,28 @@ Path values:
 The first connection can take up to 6 seconds while the peers try a direct
 path.
 
+How peers choose the path:
+
+```mermaid
+sequenceDiagram
+  participant A as Peer A
+  participant S as Server STUN
+  participant B as Peer B
+  A->>S: STUN: what is my public address?
+  B->>S: STUN: what is my public address?
+  S-->>A: Public address of A
+  S-->>B: Public address of B
+  Note over A,B: Both get the other's addresses from the server
+  A->>B: Probe packets (hole punch)
+  B->>A: Probe packets (hole punch)
+  alt a probe gets through
+    A->>B: WireGuard traffic: path "direct"
+  else no answer after 6 s
+    A->>S: WireGuard traffic through the TURN relay: path "relay"
+    S->>B: Relayed traffic
+  end
+```
+
 ## 9. (Optional) Connect a site LAN
 
 Use this when VPN peers must reach devices on a LAN (cameras, PLCs, PCs)
@@ -437,7 +607,7 @@ that do not run SnatchPark.
 
 1. Install a peer on a device in that LAN. This is the **site router**
    (an OpenWrt router or a Linux PC).
-2. Open **Sites / Subnets** and add a site, for example "System A".
+2. Open **Sites & Subnets** and add a site, for example "System A".
    - Keep **SNAT** on. Then the LAN hosts need no routes back to the VPN.
 3. Add a subnet to the site:
    - **Real CIDR:** the LAN range, for example `10.0.0.0/8`.
@@ -449,6 +619,30 @@ that do not run SnatchPark.
 
 Two sites can use the same LAN range (for example both `10.0.0.0/8`). Each
 gets its own mapped range, and they stay apart unless a rule connects them.
+
+```mermaid
+flowchart LR
+  p["Peer<br/>100.64.0.2"]
+  subgraph A["Site System A"]
+    ra["Site router A"] --- ha["Host 10.1.1.1"]
+  end
+  subgraph B["Site System B"]
+    rb["Site router B"] --- hb["Host 10.1.1.1"]
+  end
+  p -- "to 240.1.1.1" --> ra
+  p -- "to 241.1.1.1" --> rb
+  ra -. "maps 240.1.1.1 → 10.1.1.1" .- ha
+  rb -. "maps 241.1.1.1 → 10.1.1.1" .- hb
+```
+
+Both LANs use `10.0.0.0/8`. Peers use `240.x.y.z` for System A and
+`241.x.y.z` for System B. Each site router changes the address back.
+
+![Sites & Subnets page](images/web/web-sites.png)
+
+**Find address** shows the mapped address of a LAN host:
+
+![Find address](images/web/web-find-address.png)
 
 Limits:
 

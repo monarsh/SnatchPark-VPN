@@ -62,6 +62,9 @@ Future<void> loadFonts() async {
   }
 
   await family('Roboto', (n) => n.startsWith('Roboto'));
+  // Styles with no family use the test default font ("FlutterTest", boxes).
+  // On a device they use the system font: show Roboto instead.
+  await family('FlutterTest', (n) => n.startsWith('Roboto'));
   await family('MaterialIcons', (n) => n.startsWith('MaterialIcons'));
   await family('monospace', (n) => n.toLowerCase().contains('mono'));
 }
@@ -80,6 +83,13 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SpApp(api: api, pollEvery: const Duration(hours: 1)));
     await tester.pumpAndSettle();
+  }
+
+  // Let snackbars close, then take the picture.
+  Future<void> snap(WidgetTester tester, String name) async {
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    await expectLater(find.byType(SpApp), matchesGoldenFile('shots/$name.png'));
   }
 
   Future<void> go(WidgetTester tester, String page, {required bool phoneLayout}) async {
@@ -101,37 +111,37 @@ void main() {
     final api = DemoTunnel('android');
     await pumpApp(tester, phone, api);
     await signIn(tester);
-    await expectLater(find.byType(SpApp), matchesGoldenFile('shots/app-phone-signin.png'));
+    await snap(tester, 'app-phone-signin');
     await tester.tap(find.byKey(const Key('signin-submit')));
     await tester.pumpAndSettle();
-    await expectLater(find.byType(SpApp), matchesGoldenFile('shots/app-phone-disconnected.png'));
+    await snap(tester, 'app-phone-disconnected');
     await tester.tap(find.byKey(const Key('connect')));
     await tester.pumpAndSettle();
-    await expectLater(find.byType(SpApp), matchesGoldenFile('shots/app-phone-status.png'));
+    await snap(tester, 'app-phone-status');
     await go(tester, 'Peers', phoneLayout: true);
-    await expectLater(find.byType(SpApp), matchesGoldenFile('shots/app-phone-peers.png'));
+    await snap(tester, 'app-phone-peers');
     await go(tester, 'Settings', phoneLayout: true);
     await tester.tap(find.byKey(const Key('logs-load')));
     await tester.pumpAndSettle();
-    await expectLater(find.byType(SpApp), matchesGoldenFile('shots/app-phone-settings.png'));
+    await snap(tester, 'app-phone-settings');
   });
 
   testWidgets('desktop (Windows, Linux, macOS, tablet)', (tester) async {
     final api = DemoTunnel('linux');
     await pumpApp(tester, desktop, api);
     await signIn(tester);
-    await expectLater(find.byType(SpApp), matchesGoldenFile('shots/app-desktop-signin.png'));
+    await snap(tester, 'app-desktop-signin');
     await tester.tap(find.byKey(const Key('signin-submit')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('connect')));
     await tester.pumpAndSettle();
-    await expectLater(find.byType(SpApp), matchesGoldenFile('shots/app-desktop-status.png'));
+    await snap(tester, 'app-desktop-status');
     await go(tester, 'Peers', phoneLayout: false);
-    await expectLater(find.byType(SpApp), matchesGoldenFile('shots/app-desktop-peers.png'));
+    await snap(tester, 'app-desktop-peers');
     await go(tester, 'Settings', phoneLayout: false);
     await tester.tap(find.byKey(const Key('logs-load')));
     await tester.pumpAndSettle();
-    await expectLater(find.byType(SpApp), matchesGoldenFile('shots/app-desktop-settings.png'));
+    await snap(tester, 'app-desktop-settings');
   });
 
   testWidgets('car head unit', (tester) async {
@@ -139,6 +149,6 @@ void main() {
     await pumpApp(tester, car, api);
     await tester.tap(find.byKey(const Key('connect')));
     await tester.pumpAndSettle();
-    await expectLater(find.byType(SpApp), matchesGoldenFile('shots/app-car-status.png'));
+    await snap(tester, 'app-car-status');
   });
 }
