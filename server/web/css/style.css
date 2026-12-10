@@ -449,6 +449,7 @@ input[type="email"], input[type="search"] {
   padding: 10px;
   white-space: pre-wrap;
   word-break: break-all;
+  user-select: all;
 }
 .matrix-wrap { overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); }
 table.matrix { border-collapse: collapse; background: var(--bg-2); font-size: 12px; }

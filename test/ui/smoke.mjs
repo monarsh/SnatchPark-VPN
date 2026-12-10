@@ -70,6 +70,27 @@ await step("auth key", async () => {
   if (!key.startsWith("spk_")) throw new Error("bad key " + key);
   await shot("authkey");
 });
+await step("copy buttons work without the Clipboard API (plain HTTP)", async () => {
+  // On http://SERVER:8080 the browser has no navigator.clipboard.
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true }));
+  const paste = async () => {
+    await page.evaluate(() => {
+      document.getElementById("paste-check")?.remove();
+      const ta = document.createElement("textarea");
+      ta.id = "paste-check";
+      document.getElementById("modal").appendChild(ta);
+    });
+    await page.focus("#paste-check");
+    await page.keyboard.press("Control+V");
+    return page.inputValue("#paste-check");
+  };
+  const key = (await page.textContent(".key-box")).trim();
+  await page.click("#k-copy");
+  if ((await paste()) !== key) throw new Error("Copy key did not copy the key");
+  await page.click("#k-copy-cmd");
+  const cmd = await paste();
+  if (!cmd.startsWith("sudo spvpn login --server ") || !cmd.includes(key)) throw new Error("Copy commands copied: " + cmd);
+});
 await step("users page: change password button and roles", async () => {
   await page.goto(base + "/#/users");
   await page.waitForSelector("#usr-roles");

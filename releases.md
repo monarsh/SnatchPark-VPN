@@ -13,6 +13,19 @@ tests, commit and push to `main`. The `VERSION` change on `main` starts
 `.github/workflows/release.yml`. It creates tag `vX.Y.Z`, builds the files and
 publishes the GitHub release with this section as its notes.
 
+## v0.8.4 — 2026-12-10
+
+### Fixes
+- Web UI: **Copy key** and **Copy commands** (dialog "Auth key created")
+  did nothing useful on plain HTTP (`http://SERVER:8080`). The browser gives
+  the Clipboard API only on HTTPS and localhost. The buttons now fall back to
+  a hidden text area, which works on HTTP too. The command box can also be
+  selected with one click.
+
+### Tests
+- The web UI test removes the Clipboard API, clicks both buttons and pastes
+  the result.
+
 ## v0.8.3 — 2026-12-10
 
 ### Docs

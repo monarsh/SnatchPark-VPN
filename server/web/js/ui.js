@@ -127,13 +127,31 @@ const UI = (() => {
     return `<span class="chip ${cls}">${escapeHtml(kind)}: ${escapeHtml(name)}</span>`;
   }
 
+  // The Clipboard API works only on HTTPS and localhost. On plain HTTP (for
+  // example http://SERVER:8080) copy through a hidden text area instead.
   async function copyText(text) {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast("Copied.", "ok");
-    } catch (_) {
-      toast("Copy failed: select the text and copy it by hand.", "warn");
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(text);
+        toast("Copied.", "ok");
+        return;
+      } catch (_) { /* fall back below */ }
     }
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;";
+    // Inside an open modal, so that the focus stays in the dialog.
+    const modalEl = document.getElementById("modal");
+    (modalEl && !modalEl.hidden ? modalEl : document.body).appendChild(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (_) { ok = false; }
+    ta.remove();
+    if (ok) toast("Copied.", "ok");
+    else toast("Copy failed: select the text and copy it by hand.", "warn");
   }
 
   return { toast, escapeHtml, fmtTime, fmtSize, fmtDuration, statusChip, roleChip, modal, confirmDialog, formField, emptyRow, selectorLabel, copyText };

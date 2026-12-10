@@ -34,7 +34,7 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   Put no model names in code, commits or docs.
 - **Secrets:** never commit keys, passwords or a real `server.yaml`.
 
-## Current version: 0.8.3
+## Current version: 0.8.4
 
 Phase 1 is done: server, web UI, peer core, Linux peer, packages, Docker
 image, CI and release workflows. v0.2.0 adds:
@@ -46,6 +46,10 @@ image, CI and release workflows. v0.2.0 adds:
   (run from a local machine with `user@server`); `scripts/remote.sh` runs
   on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
 - **Release workflow** creates the tag from `VERSION`.
+- v0.8.4: `UI.copyText` (`server/web/js/ui.js`) falls back to a hidden
+  textarea + `execCommand("copy")` when there is no secure context (plain
+  HTTP). Test: step "copy buttons work without the Clipboard API" in
+  `test/ui/smoke.mjs`.
 - v0.8.3: manual part "Choose the overlay range" (CGNAT block, change only
   before peers enroll: `overlay_cidr` goes to peers as the tunnel route, and
   old addresses are not moved).
