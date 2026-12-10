@@ -180,6 +180,10 @@ cd apps/spvpn && flutter test && flutter build apk --split-per-abi
 make dist ARCH=amd64  # tar.gz, .deb, AppImage (needs nfpm, appimagetool)
 ```
 
+Live test on a real server (Linux peer and Android app, GitHub Actions):
+Actions → "Live test (real server)" → Run workflow. It needs the secrets
+`SPVPN_LIVE_SERVER` and `SPVPN_LIVE_AUTHKEY` (see `releases.md`, v0.8.5).
+
 `test/ui/smoke.mjs` drives the web UI with Playwright.
 
 Versions, release notes and the handover for the next session are in

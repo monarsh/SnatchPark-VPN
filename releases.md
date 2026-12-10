@@ -13,6 +13,21 @@ tests, commit and push to `main`. The `VERSION` change on `main` starts
 `.github/workflows/release.yml`. It creates tag `vX.Y.Z`, builds the files and
 publishes the GitHub release with this section as its notes.
 
+## v0.8.5 — 2026-12-10
+
+### Tests
+- New manual workflow "Live test (real server)" (`.github/workflows/live-test.yml`).
+  On one GitHub runner, the released Linux package and the released Android
+  app (in an emulator) sign in on a server, connect, and ping each other.
+  The app is driven through its real screens (`test/live/android_ui.py`).
+  - `target: live`: your server, from the repository secrets
+    `SPVPN_LIVE_SERVER` and `SPVPN_LIVE_AUTHKEY` (reusable, pre-approved key
+    with tag `livetest`; rule `tag:livetest` → `tag:livetest`).
+  - `target: local`: a server on the runner. First run: 5 of 5 checks
+    passed, path direct, 2 ms.
+- The run summary shows each check and the path. The artifact `live-test`
+  has screenshots, ping output and logs.
+
 ## v0.8.4 — 2026-12-10
 
 ### Fixes
