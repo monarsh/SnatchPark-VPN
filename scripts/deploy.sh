@@ -11,9 +11,10 @@
 #                   upgrade, a new port replaces the port in the config.
 #   --local         web UI/API on 127.0.0.1 only, for a machine that already
 #                   runs nginx/Caddy for other systems (see deploy/nginx-snatchpark.conf)
-#   --public-ip IP  public IP for the TURN relay (default: the server address;
-#                   for 127.0.0.1 or localhost: the server's own LAN address)
-#   --host NAME     host name peers use for STUN/TURN (optional)
+#   --public-ip IP  public IPv4 for the TURN relay (default: the server address;
+#                   for 127.0.0.1 or localhost: the server's own LAN address).
+#                   A domain is looked up here; it then also sets --host.
+#   --host NAME     host name peers use for STUN/TURN (optional; new config only)
 #   --download      use the release binary even when Go is installed
 # Without Go, the script downloads the binary of release vVERSION from GitHub
 # (amd64 and arm64).
@@ -51,6 +52,14 @@ if [ -z "$PUBLIC_IP" ]; then
     PUBLIC_IP=$(getent ahostsv4 "$SERVER" 2>/dev/null | awk 'NR==1{print $1}' || true)
     [ -n "$HOST" ] || [ "$SERVER" = localhost ] || HOST=$SERVER
   fi
+fi
+# The relay needs an IP: look up a domain given to --public-ip.
+if [ -n "$PUBLIC_IP" ] && ! [[ $PUBLIC_IP =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  NAME=$PUBLIC_IP
+  PUBLIC_IP=$(getent ahostsv4 "$NAME" 2>/dev/null | awk 'NR==1{print $1}' || true)
+  [ -n "$PUBLIC_IP" ] || die "--public-ip $NAME: not an IPv4 address, and the name does not resolve"
+  [ -n "$HOST" ] || [ "$NAME" = localhost ] || HOST=$NAME
+  echo "    --public-ip $NAME is a name: the relay uses $PUBLIC_IP, peers use $NAME"
 fi
 [ -n "$PUBLIC_IP" ] || die "cannot find the public IP of $SERVER: use --public-ip"
 

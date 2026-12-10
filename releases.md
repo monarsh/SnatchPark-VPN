@@ -13,6 +13,17 @@ tests, commit and push to `main`. The `VERSION` change on `main` starts
 `.github/workflows/release.yml`. It creates tag `vX.Y.Z`, builds the files and
 publishes the GitHub release with this section as its notes.
 
+## v0.8.1 — 2026-12-10
+
+### Fixes
+- `deploy.sh --public-ip NAME`: a domain made the TURN relay use 127.0.0.1
+  with no error. The script now looks up the domain's IPv4 address and uses
+  the domain as `--host`. A name that does not resolve stops the script.
+
+### Docs
+- `docs/manual.md` and `README.md`: `--host`, `--download` and examples for
+  a server with a domain.
+
 ## v0.8.0 — 2026-12-09
 
 New: the Flutter GUI app on Linux (package `spvpn-gui`). The Linux daemon

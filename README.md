@@ -84,6 +84,7 @@ and Go or curl; without Go the script downloads the release binary):
 ```bash
 ./scripts/deploy.sh user@server            # install or upgrade (web port 8080)
 ./scripts/deploy.sh user@server --port 9443   # use another web port
+./scripts/deploy.sh user@server --public-ip 203.0.113.10 --host vpn.example.com  # relay IP and domain
 ./scripts/reset.sh user@server             # delete all data (backup first)
 ./scripts/uninstall.sh user@server --purge # remove everything (backup first)
 ```

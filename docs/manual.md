@@ -39,7 +39,24 @@ Options:
 - `--port 9443`: use another web port (default 8080).
 - `--local`: the web UI listens on 127.0.0.1 only. Use this when nginx or
   Caddy on the same machine publishes it (see `deploy/nginx-snatchpark.conf`).
-- `--public-ip IP`: the address that peers use for the TURN relay.
+- `--public-ip IP`: the public IPv4 address of the TURN relay. Default: the
+  address of `user@server`. A domain also works: the script looks up its IP.
+- `--host NAME`: the domain that peers use for STUN and TURN, for example
+  `vpn.example.com`. Use it when the server has a domain. It is set only in a
+  new config; to change it later, edit `public_host` in
+  `/etc/spvpn/server.yaml` and restart `spvpn-server`.
+- `--download`: use the release binary, also when Go is on your computer.
+
+Examples:
+
+```bash
+./scripts/deploy.sh user@vpn.example.com          # IP and host from the domain
+./scripts/deploy.sh user@10.0.0.5 --public-ip 203.0.113.10 --host vpn.example.com
+```
+
+`user@server` is the SSH address. With a domain there, the script sets
+`--public-ip` and `--host` itself. With a NAT or port forward, give the
+public IP with `--public-ip`.
 
 Open these ports in the server firewall and in your cloud firewall:
 

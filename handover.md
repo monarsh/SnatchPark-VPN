@@ -34,7 +34,7 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   Put no model names in code, commits or docs.
 - **Secrets:** never commit keys, passwords or a real `server.yaml`.
 
-## Current version: 0.8.0
+## Current version: 0.8.1
 
 Phase 1 is done: server, web UI, peer core, Linux peer, packages, Docker
 image, CI and release workflows. v0.2.0 adds:
@@ -46,6 +46,9 @@ image, CI and release workflows. v0.2.0 adds:
   (run from a local machine with `user@server`); `scripts/remote.sh` runs
   on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
 - **Release workflow** creates the tag from `VERSION`.
+- v0.8.1: `deploy.sh --public-ip` accepts a domain (looks it up, sets `--host`).
+  The relay (`server/internal/relay/relay.go`) needs an IP in `turn_public_ip`:
+  a name there falls back to 127.0.0.1. `public_host` is written only in a new config.
 - v0.8.0: Linux GUI and the Linux daemon on `core/localapi`. See "Linux GUI" below.
 - v0.7.0: iOS and macOS. See "iOS and macOS" below.
 - v0.6.0: Windows. See "Windows" below.
