@@ -67,6 +67,12 @@ final class TunnelChannel {
             result(nil)
         case "status": status(result)
         case "logs": message("logs") { result($0 ?? "") }
+        case "netcheck":
+            let pub = args["public"] as? Bool ?? true
+            DispatchQueue.global().async {
+                let out = MobileNetcheck(dir, pub)
+                DispatchQueue.main.async { result(out) }
+            }
         default: result(FlutterMethodNotImplemented)
         }
     }

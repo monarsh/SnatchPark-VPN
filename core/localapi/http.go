@@ -14,6 +14,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/monarsh/snatchpark-vpn/core/netcheck"
 )
 
 // TokenHeader carries the local API token.
@@ -46,6 +48,16 @@ func Handler(s *Service, token string, opts ...Option) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /status", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, s.Status())
+	})
+	// GET /netcheck?public=0 checks the network (UDP, NAT type, port
+	// mapping, IPv6). It takes about 5 seconds. public=0 skips third-party
+	// STUN servers.
+	mux.HandleFunc("GET /netcheck", func(w http.ResponseWriter, r *http.Request) {
+		rep := netcheck.Run(r.Context(), netcheck.Config{
+			ServerSTUN:   STUNServers(s.Status()),
+			NoPublicSTUN: r.URL.Query().Get("public") == "0",
+		})
+		writeJSON(w, http.StatusOK, map[string]any{"report": rep, "text": rep.Text()})
 	})
 	mux.HandleFunc("GET /logs", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"lines": s.Logs()})

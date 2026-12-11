@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/monarsh/snatchpark-vpn/core/engine"
+	"github.com/monarsh/snatchpark-vpn/core/netcheck"
 )
 
 // Version is set by the build (-X).
@@ -234,4 +235,24 @@ func (r *ring) lines() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return append([]string(nil), r.buf...)
+}
+
+// Netcheck checks the network (UDP, NAT type, port mapping, IPv6) and
+// returns JSON {"report":{...},"text":"..."}. It takes about 5 seconds: call
+// it off the UI thread. publicSTUN adds third-party STUN servers, which are
+// needed to see the NAT type.
+func Netcheck(stateDir string, publicSTUN bool) string {
+	mu.Lock()
+	e := eng
+	mu.Unlock()
+	var stuns []string
+	if e != nil {
+		stuns = e.Status().STUN
+	}
+	if len(stuns) == 0 {
+		stuns = netcheck.STUNFromURL(Server(stateDir))
+	}
+	rep := netcheck.Run(context.Background(), netcheck.Config{ServerSTUN: stuns, NoPublicSTUN: !publicSTUN})
+	b, _ := json.Marshal(map[string]any{"report": rep, "text": rep.Text()})
+	return string(b)
 }

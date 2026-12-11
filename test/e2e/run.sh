@@ -213,6 +213,13 @@ for _ in $(seq 30); do [ "$(path p1 p4)" = direct ] && break; sleep 1; done
   && ok "p1 -> p4 direct through a hard NAT, on the mapped port" \
   || bad "p1 -> p4 path is $(path p1 p4) via $(paddr p1 p4)"
 
+# spvpn netcheck: UDP and the public address from the server's STUN, and the
+# NAT-PMP service on p4's router.
+NC1=$(x p1 "$BIN/spvpn" netcheck --json --no-public-stun --socket "$W/p1/sock" | python3 -c "import json,sys;r=json.load(sys.stdin);print(r['udp'],r.get('ipv4','').split(':')[0])")
+[ "$NC1" = "True 203.0.113.11" ] && ok "netcheck on p1: UDP and public IPv4 203.0.113.11" || bad "netcheck on p1: $NC1"
+NC4=$(x p4 "$BIN/spvpn" netcheck --json --no-public-stun --socket "$W/p4/sock" | python3 -c "import json,sys;r=json.load(sys.stdin);print(','.join(r['port_mapping']),r.get('port_map_external',''))")
+[ "$NC4" = "NAT-PMP 203.0.113.14" ] && ok "netcheck on p4: router offers NAT-PMP (WAN 203.0.113.14)" || bad "netcheck on p4: $NC4"
+
 # Optional: web UI screenshots with this live data (docs/manual.md).
 if [ -n "${SPVPN_SHOTS:-}" ]; then
   mkdir -p "$SPVPN_SHOTS"

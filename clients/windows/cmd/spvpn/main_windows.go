@@ -30,6 +30,7 @@ import (
 	"golang.org/x/sys/windows/svc/mgr"
 
 	"github.com/monarsh/snatchpark-vpn/core/localapi"
+	"github.com/monarsh/snatchpark-vpn/core/netcheck"
 )
 
 var version = "dev"
@@ -71,6 +72,7 @@ Usage:
   spvpn login --server URL --authkey KEY [--hostname NAME]
   spvpn up | down | logout
   spvpn status [--json]
+  spvpn netcheck [--json] [--no-public-stun] [--server URL]
   spvpn logs
   spvpn install | uninstall   (administrator)
   spvpn run                   run the tunnel in this console (administrator)
@@ -113,6 +115,12 @@ func main() {
 		asJSON := fs.Bool("json", false, "print JSON")
 		_ = fs.Parse(args)
 		err = printStatus(*asJSON)
+	case "netcheck":
+		asJSON := fs.Bool("json", false, "print JSON")
+		noPublic := fs.Bool("no-public-stun", false, "use only the SnatchPark server's STUN (the NAT type is then unknown)")
+		server := fs.String("server", "", "server URL (default: from the daemon)")
+		_ = fs.Parse(args)
+		err = runNetcheck(client(), *server, *asJSON, *noPublic)
 	case "logs":
 		var l struct{ Lines []string }
 		if err = client().Do("GET", "/logs", nil, &l); err == nil {
@@ -139,6 +147,31 @@ func main() {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
+}
+
+// runNetcheck checks the network from this process: it needs no root and
+// works when the daemon is down. The daemon gives the STUN servers.
+func runNetcheck(c *localapi.Client, server string, asJSON, noPublic bool) error {
+	stuns := netcheck.STUNFromURL(server)
+	if len(stuns) == 0 {
+		var st localapi.State
+		if err := c.Do("GET", "/status", nil, &st); err == nil {
+			stuns = localapi.STUNServers(st)
+		}
+	}
+	if len(stuns) == 0 && noPublic {
+		return fmt.Errorf("no STUN server: the daemon is not running or not enrolled. Give --server URL")
+	}
+	if !asJSON {
+		fmt.Fprintln(os.Stderr, "Checking the network (about 5 seconds)...")
+	}
+	rep := netcheck.Run(context.Background(), netcheck.Config{ServerSTUN: stuns, NoPublicSTUN: noPublic})
+	if asJSON {
+		fmt.Println(rep.JSON())
+	} else {
+		fmt.Print(rep.Text())
+	}
+	return nil
 }
 
 func client() *localapi.Client {

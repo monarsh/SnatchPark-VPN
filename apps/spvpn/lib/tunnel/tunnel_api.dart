@@ -123,6 +123,10 @@ abstract class TunnelApi {
   Future<void> disconnect();
   Future<TunnelStatus> status();
   Future<String> logs();
+
+  /// Checks the network (UDP, NAT type, port mapping, IPv6), like
+  /// "spvpn netcheck". Takes about 5 seconds. Returns the text report.
+  Future<String> netcheck({bool publicStun = true});
 }
 
 /// TunnelApi on the platform channel "spvpn/tunnel".
@@ -164,6 +168,12 @@ class ChannelTunnel implements TunnelApi {
 
   @override
   Future<String> logs() => _call<String>('logs');
+
+  @override
+  Future<String> netcheck({bool publicStun = true}) async {
+    final s = await _call<String>('netcheck', {'public': publicStun});
+    return '${(jsonDecode(s) as Map)['text'] ?? ''}';
+  }
 }
 
 class TunnelException implements Exception {
@@ -244,4 +254,20 @@ class FakeTunnel implements TunnelApi {
 
   @override
   Future<String> logs() async => 'engine: started\nengine: stopped';
+
+  @override
+  Future<String> netcheck({bool publicStun = true}) async => demoNetcheck;
+
+  static const demoNetcheck = '''
+Report:
+	* UDP: true
+	* IPv4: yes, 180.74.36.146:58443
+	* IPv6: no, but OS has support
+	* MappingVariesByDestIP: true
+	* NAT: hard (a new public port for each destination)
+	* PortMapping: UPnP (router WAN 180.74.36.146)
+	* STUN latency:
+		- vpn.example.com:3478 (SnatchPark server): 10.8ms, sees 180.74.36.146:58443
+		- stun.cloudflare.com:3478: 12.1ms, sees 180.74.36.146:61022
+''';
 }

@@ -32,6 +32,9 @@ class MainActivity : FlutterActivity() {
             "server" -> result.success(Mobile.server(dir))
             "status" -> result.success(Mobile.status())
             "logs" -> result.success(Mobile.logs())
+            "netcheck" -> work(result) {
+                Mobile.netcheck(dir, call.argument<Boolean>("public") ?: true)
+            }
             "login" -> work(result) {
                 val server = call.argument<String>("server") ?: ""
                 val key = call.argument<String>("authkey") ?: ""

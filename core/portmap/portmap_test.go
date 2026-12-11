@@ -302,3 +302,22 @@ func TestPublic(t *testing.T) {
 		}
 	}
 }
+
+func TestProbe(t *testing.T) {
+	pmp := startPMP(t, false, "198.51.100.8")
+	g := startIGD(t)
+	c := &Client{Gateway: loopback, PMPPort: pmp.port(), SSDPAddr: "127.0.0.1:9", SSDPPort: g.ssdpPort()}
+	r := c.Probe(context.Background())
+	if !r.UPnP || !r.PMP || r.PCP {
+		t.Fatalf("probe %+v", r)
+	}
+	if got := strings.Join(r.Methods(), ", "); got != "UPnP, NAT-PMP" {
+		t.Fatalf("methods %q", got)
+	}
+	if !r.External.IsValid() {
+		t.Fatal("no external address")
+	}
+	if len(pmp.maps) != 0 {
+		t.Fatal("probe made a mapping")
+	}
+}

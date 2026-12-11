@@ -348,6 +348,7 @@ type Status struct {
 	Endpoints  []string           `json:"endpoints"`
 	RelayAddr  string             `json:"relay_addr"`
 	PortMap    string             `json:"port_map,omitempty"` // router port mapping, e.g. "upnp 198.51.100.7:41641"
+	STUN       []string           `json:"stun,omitempty"`     // STUN servers of the control server
 	Routes     []string           `json:"routes"`
 	SiteNAT    []proto.NATMapping `json:"site_nat"`
 	Peers      []PeerStatus       `json:"peers"`
@@ -388,6 +389,7 @@ func (e *Engine) Status() Status {
 	s.Approved, s.Message = nm.Approved, nm.Message
 	s.Name, s.OverlayIP = nm.Self.Name, nm.Self.OverlayIP
 	s.Routes, s.SiteNAT = nm.Routes, nm.SiteNAT
+	s.STUN = nm.STUN
 	paths := map[int64]proto.PathStat{}
 	for _, p := range e.magic.Paths() {
 		paths[p.PeerID] = p

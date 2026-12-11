@@ -652,9 +652,49 @@ CGNAT: its WAN address is then private or in `100.64.0.0/10`. The peer
 detects this and does not use the mapping (log: "the router is behind
 another NAT").
 
-Check the NAT of a peer with Tailscale's `tailscale netcheck`, if it is
-installed: `MappingVariesByDestIP: true` means a hard NAT, and `PortMapping:`
-lists UPnP, NAT-PMP or PCP when the router offers them.
+### Check the network (`spvpn netcheck`)
+
+`spvpn netcheck` shows what the network of a peer allows, like
+`tailscale netcheck`. It takes about 5 seconds and needs no root.
+
+- **Linux, OpenWrt, Windows:** `spvpn netcheck` (Windows: `spvpn.exe
+  netcheck`).
+- **Apps (Android, iOS, macOS, Windows, Linux):** **Settings** → **Check
+  network**.
+
+Example (a hard NAT, like a phone on mobile data or many home routers):
+
+```text
+Report:
+	* UDP: true
+	* IPv4: yes, 180.74.36.146:58443
+	* IPv6: no, but OS has support
+	* MappingVariesByDestIP: true
+	* NAT: hard (a new public port for each destination)
+	* PortMapping:
+	* STUN latency:
+		- lprvpn.snatchpark.com:3478 (SnatchPark server): 10.8ms, sees 180.74.36.146:58443
+		- stun.cloudflare.com:3478: 12.1ms, sees 180.74.36.146:61022
+	* Advice:
+		- Hard NAT, no usable port mapping and no IPv6: ...
+```
+
+| Line | Means |
+|---|---|
+| UDP | A STUN server answered over UDP. `false`: only the relay can work |
+| IPv4 | Your public IPv4 address and port, as the SnatchPark server sees it |
+| IPv6 | A public IPv6 path. "no, but OS has support": the network has no IPv6 |
+| MappingVariesByDestIP | `true`: hard NAT. Two STUN servers on different IPs saw different ports |
+| NAT | Short verdict: none, easy, hard, UDP blocked or unknown |
+| PortMapping | Router protocols that answered: UPnP, NAT-PMP, PCP. "router WAN" not public: the router is behind another NAT |
+| STUN latency | Each STUN server, its latency and the address it saw |
+| Advice | What to change to get direct paths |
+
+The check also uses two public STUN servers (`stun.l.google.com:19302`,
+`stun.cloudflare.com:3478`): a second IP address is needed to see the NAT
+type. `--no-public-stun` uses only the SnatchPark server; the NAT type is
+then "unknown". Other flags: `--json` (machine-readable), `--server URL`
+(when the daemon is not running).
 
 How peers choose the path:
 
@@ -829,13 +869,14 @@ On Windows, use `spvpn.exe` in `C:\Program Files\SnatchPark VPN`.
 | `spvpn status` | This peer, routes, traffic, and each peer with its path and latency |
 | `spvpn status --json` | The same as JSON. It fails when the tunnel is down |
 | `spvpn logs` | The last log lines of the daemon or service |
+| `spvpn netcheck [--json] [--no-public-stun] [--server URL]` | Check UDP, NAT type, port mapping and IPv6 (section 8) |
 | `spvpn logout` | Stop the tunnel and forget the enrollment |
 | `spvpn version` | Show the version |
 | `spvpn daemon [--tun spvpn0] [--port 41641]` | Linux: run the tunnel (the systemd service does this) |
 | `spvpn install`, `uninstall`, `run` | Windows: add, remove or run the service |
 
 Linux: `login`, `up`, `down` and `logout` need root or the group
-`snatchpark`. `status` and `logs` work for all users.
+`snatchpark`. `status`, `logs` and `netcheck` work for all users.
 
 ### Files
 
@@ -870,7 +911,7 @@ device key.
 | `login` fails | Server URL and port, HTTPS certificate, key not expired or revoked, one-use key not used |
 | Peer waits for approval | Approve it on **Peers** |
 | Peers online, but ping fails | Add an access rule. The default is deny |
-| Path is always relay | Both peers are behind hard NAT. Turn on UPnP or NAT-PMP, forward UDP 41641, or use IPv6 on one side. See "Get a direct path" in section 8 |
+| Path is always relay | Run `spvpn netcheck` on both peers. Both behind hard NAT: turn on UPnP or NAT-PMP, forward UDP 41641, or use IPv6 on one side. See "Get a direct path" in section 8 |
 | Peer loses internet when the VPN is on | Its ISP gateway or DNS is inside `overlay_cidr` (CGNAT, `100.64.0.0/10`). See "Choose the overlay range" in section 1 |
 | Path is none | Server UDP 3478 and 49160–49360 are open; `turn_public_ip` is the public IP |
 | Windows: "service is not running" | Start "SnatchPark VPN" in Services (`services.msc`), or reinstall the MSI |

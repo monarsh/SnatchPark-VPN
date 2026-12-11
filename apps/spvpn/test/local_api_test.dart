@@ -49,6 +49,8 @@ Future<HttpServer> fakeService(String? token, {String? unixPath}) async {
         enrolled = up = false;
       case 'GET /logs':
         out = {'lines': ['a', 'b']};
+      case 'GET /netcheck':
+        out = {'text': 'Report: public=${req.uri.queryParameters['public']}', 'report': {}};
     }
     res.write(jsonEncode(out));
     await res.close();
@@ -86,6 +88,8 @@ void main() {
     expect((await api.status()).running, isFalse);
     expect(await api.connect(), isTrue);
     expect(await api.logs(), 'a\nb');
+    expect(await api.netcheck(), 'Report: public=1');
+    expect(await api.netcheck(publicStun: false), 'Report: public=0');
     await api.logout();
     s = await api.status();
     expect(s.running, isFalse);

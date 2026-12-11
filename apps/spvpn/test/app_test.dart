@@ -61,6 +61,12 @@ void main() {
 
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('netcheck-run')));
+    await tester.tap(find.byKey(const Key('netcheck-run')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('netcheck-report')), findsOneWidget);
+    expect(find.textContaining('MappingVariesByDestIP: true'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('signout')));
     await tester.tap(find.byKey(const Key('signout')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('signout-confirm')));

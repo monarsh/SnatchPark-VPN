@@ -18,6 +18,40 @@ tests, commit and push to `main`. The `VERSION` change on `main` starts
 pre-release) or `vX.Y.Z` (the latest release), builds the files and publishes
 the release with this section as its notes.
 
+## v0.9.0-rc.2 — 2026-12-11
+
+Pre-release.
+
+v0.9.0-rc.1 was not published: its CI failed (see Fixes). This pre-release
+contains all of v0.9.0-rc.1.
+
+### New
+- **`spvpn netcheck`** (Linux, OpenWrt, Windows), like `tailscale netcheck`:
+  UDP, public IPv4 and IPv6, `MappingVariesByDestIP` (hard NAT), the
+  router's port mapping protocols (UPnP, NAT-PMP, PCP) and its WAN
+  address, the latency to each STUN server, a NAT verdict and advice.
+  Flags: `--json`, `--no-public-stun`, `--server URL`. No root needed.
+- Apps: **Settings** → **Check network** shows the same report (Android,
+  iOS, macOS through the Go core; Windows and Linux through the service).
+- Local API: `GET /netcheck?public=0|1`. Mobile API: `Netcheck()`.
+- The engine status has `stun` (the STUN servers of the netmap).
+- New packages: `core/netcheck`, and `Probe` in `core/portmap` (asks the
+  router for each protocol without a mapping).
+
+### Fixes
+- The IPv6 path unit test did not read its sockets, so it failed in CI. It
+  now runs the receive loops like wireguard-go, and an IPv4 twin of the
+  test checks the test itself.
+- CI, Windows: install `unzip` before `flutter-action` (the new Windows
+  runner image has none).
+
+### Tests
+- e2e: `netcheck` on p1 (UDP, public IPv4) and on p4 (NAT-PMP, router WAN);
+  21 checks.
+- Unit tests: easy NAT, hard NAT and UDP blocked with fake STUN servers;
+  router probe; app widget test for **Check network**; local API test for
+  `/netcheck`.
+
 ## v0.9.0-rc.1 — 2026-12-11
 
 Pre-release.

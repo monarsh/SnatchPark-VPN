@@ -109,4 +109,10 @@ class LocalApiTunnel implements TunnelApi {
     final r = await _call('GET', '/logs');
     return [for (final l in (r['lines'] as List? ?? const [])) '$l'].join('\n');
   }
+
+  @override
+  Future<String> netcheck({bool publicStun = true}) async {
+    final r = await _call('GET', '/netcheck?public=${publicStun ? 1 : 0}');
+    return '${r['text'] ?? ''}';
+  }
 }

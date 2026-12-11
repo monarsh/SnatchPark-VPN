@@ -45,7 +45,7 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   Put no model names in code, commits or docs.
 - **Secrets:** never commit keys, passwords or a real `server.yaml`.
 
-## Current version: 0.9.0-rc.1 (pre-release; last production: 0.8.7)
+## Current version: 0.9.0-rc.2 (pre-release; last production: 0.8.7)
 
 Phase 1 is done: server, web UI, peer core, Linux peer, packages, Docker
 image, CI and release workflows. v0.2.0 adds:
@@ -57,6 +57,16 @@ image, CI and release workflows. v0.2.0 adds:
   (run from a local machine with `user@server`); `scripts/remote.sh` runs
   on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
 - **Release workflow** creates the tag from `VERSION`.
+- v0.9.0-rc.2: `spvpn netcheck` (`core/netcheck`: STUN over udp4 and udp6
+  to the server STUN + `netcheck.PublicSTUN`; MappingVariesByDestIP needs two
+  server IPs; `portmap.Probe`; `Report.Text()` in the tailscale layout).
+  CLI runs it in its own process (STUN list from the daemon status `stun`, or
+  `--server`). Local API `GET /netcheck`, mobile `Netcheck()`, app Settings
+  card (keys `netcheck-run`, `netcheck-report`). Kotlin `MainActivity` and
+  Swift `TunnelChannel` handle "netcheck". e2e 21 checks.
+  - v0.9.0-rc.1 CI had two failures, fixed here: the IPv6 unit test never read
+    its sockets (now `openConn` runs the receive funcs); the Windows runner
+    lacked `unzip` for flutter-action.
 - v0.9.0-rc.1: router port mapping and IPv6 paths.
   - `core/portmap`: PCP -> NAT-PMP (on "unsupported version") -> UPnP IGD
     (SSDP multicast + unicast to the gateway, SOAP AddPortMapping, lease-0

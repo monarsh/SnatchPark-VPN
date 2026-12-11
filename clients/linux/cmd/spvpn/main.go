@@ -38,6 +38,7 @@ import (
 	"github.com/monarsh/snatchpark-vpn/clients/linux/router"
 	"github.com/monarsh/snatchpark-vpn/core/engine"
 	"github.com/monarsh/snatchpark-vpn/core/localapi"
+	"github.com/monarsh/snatchpark-vpn/core/netcheck"
 )
 
 var version = "dev"
@@ -74,6 +75,7 @@ Usage:
   spvpn up | down              start or stop the tunnel (the daemon keeps it)
   spvpn daemon [--tun spvpn0] [--port 41641]
   spvpn status [--json]
+  spvpn netcheck [--json] [--no-public-stun] [--server URL]
   spvpn logs
   spvpn logout
   spvpn version
@@ -127,6 +129,12 @@ func main() {
 		asJSON := fs.Bool("json", false, "print JSON (the engine status; error when the tunnel is down)")
 		_ = fs.Parse(args)
 		err = status(*socketPath, *asJSON)
+	case "netcheck":
+		asJSON := fs.Bool("json", false, "print JSON")
+		noPublic := fs.Bool("no-public-stun", false, "use only the SnatchPark server's STUN (the NAT type is then unknown)")
+		server := fs.String("server", "", "server URL (default: from the daemon)")
+		_ = fs.Parse(args)
+		err = runNetcheck(client(*socketPath), *server, *asJSON, *noPublic)
 	case "logs":
 		_ = fs.Parse(args)
 		var l struct{ Lines []string }
@@ -170,6 +178,31 @@ func osName() string {
 }
 
 // client calls the daemon over its unix socket.
+// runNetcheck checks the network from this process: it needs no root and
+// works when the daemon is down. The daemon gives the STUN servers.
+func runNetcheck(c *localapi.Client, server string, asJSON, noPublic bool) error {
+	stuns := netcheck.STUNFromURL(server)
+	if len(stuns) == 0 {
+		var st localapi.State
+		if err := c.Do("GET", "/status", nil, &st); err == nil {
+			stuns = localapi.STUNServers(st)
+		}
+	}
+	if len(stuns) == 0 && noPublic {
+		return fmt.Errorf("no STUN server: the daemon is not running or not enrolled. Give --server URL")
+	}
+	if !asJSON {
+		fmt.Fprintln(os.Stderr, "Checking the network (about 5 seconds)...")
+	}
+	rep := netcheck.Run(context.Background(), netcheck.Config{ServerSTUN: stuns, NoPublicSTUN: noPublic})
+	if asJSON {
+		fmt.Println(rep.JSON())
+	} else {
+		fmt.Print(rep.Text())
+	}
+	return nil
+}
+
 func client(socketPath string) *localapi.Client {
 	return &localapi.Client{
 		Base: "http://spvpn",

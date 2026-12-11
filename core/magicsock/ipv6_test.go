@@ -7,45 +7,71 @@ import (
 	"time"
 
 	"github.com/monarsh/snatchpark-vpn/core/disco"
+	"golang.zx2c4.com/wireguard/conn"
 )
 
-// Two peers that know only each other's IPv6 address find a direct path.
-func TestDirectPathOverIPv6(t *testing.T) {
+// openConn opens c and reads its sockets, as wireguard-go does with the
+// receive functions of a Bind.
+func openConn(t *testing.T, c *Conn) {
+	t.Helper()
+	fns, _, err := c.Open(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fn := range fns {
+		go func(fn conn.ReceiveFunc) {
+			bufs := [][]byte{make([]byte, 2048)}
+			sizes := make([]int, 1)
+			eps := make([]conn.Endpoint, 1)
+			for {
+				if _, err := fn(bufs, sizes, eps); err != nil {
+					return
+				}
+			}
+		}(fn)
+	}
+}
+
+// directPath makes two peers that know only each other's address on ip (a
+// loopback address) and waits for a direct path between them.
+func directPath(t *testing.T, ip netip.Addr) {
 	_, privA := disco.NewKeyPair()
 	_, privB := disco.NewKeyPair()
-	a := New(Options{SelfID: 1, DiscoPriv: privA})
-	b := New(Options{SelfID: 2, DiscoPriv: privB})
+	a := New(Options{SelfID: 1, DiscoPriv: privA, NoPortMap: true})
+	b := New(Options{SelfID: 2, DiscoPriv: privB, NoPortMap: true})
 	defer a.Shutdown()
 	defer b.Shutdown()
-	if _, _, err := a.Open(0); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := b.Open(0); err != nil {
-		t.Fatal(err)
-	}
-	if a.pc6 == nil || b.pc6 == nil {
+	openConn(t, a)
+	openConn(t, b)
+	if ip.Is6() && (a.pc6 == nil || b.pc6 == nil) {
 		if os.Getenv("SPVPN_REQUIRE_IPV6") != "" {
 			t.Fatal("no IPv6 socket, and SPVPN_REQUIRE_IPV6 is set")
 		}
 		t.Skip("no IPv6 on this machine")
 	}
-	v6 := func(c *Conn) netip.AddrPort { return netip.AddrPortFrom(netip.IPv6Loopback(), c.LocalPort()) }
-	a.SetPeers([]PeerConfig{{ID: 2, Name: "b", DiscoKey: b.DiscoPublic(), Endpoints: []netip.AddrPort{v6(b)}}})
-	b.SetPeers([]PeerConfig{{ID: 1, Name: "a", DiscoKey: a.DiscoPublic(), Endpoints: []netip.AddrPort{v6(a)}}})
+	at := func(c *Conn) netip.AddrPort { return netip.AddrPortFrom(ip, c.LocalPort()) }
+	a.SetPeers([]PeerConfig{{ID: 2, Name: "b", DiscoKey: b.DiscoPublic(), Endpoints: []netip.AddrPort{at(b)}}})
+	b.SetPeers([]PeerConfig{{ID: 1, Name: "a", DiscoKey: a.DiscoPublic(), Endpoints: []netip.AddrPort{at(a)}}})
 
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		a.pingPeer(2, true)
 		if ps := a.Paths(); len(ps) == 1 && ps[0].Path == "direct" {
-			if ps[0].Addr != v6(b).String() {
-				t.Fatalf("direct path on %s, want %s", ps[0].Addr, v6(b))
+			if ps[0].Addr != at(b).String() {
+				t.Fatalf("direct path on %s, want %s", ps[0].Addr, at(b))
 			}
 			return
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	t.Fatalf("no direct IPv6 path: %+v", a.Paths())
+	t.Fatalf("no direct path on %s: %+v", ip, a.Paths())
 }
+
+// The same test on IPv4 checks the test itself where there is no IPv6.
+func TestDirectPathOverIPv4(t *testing.T) { directPath(t, netip.MustParseAddr("127.0.0.1")) }
+
+// Two peers that know only each other's IPv6 address find a direct path.
+func TestDirectPathOverIPv6(t *testing.T) { directPath(t, netip.IPv6Loopback()) }
 
 func TestUsable6(t *testing.T) {
 	for s, want := range map[string]bool{
