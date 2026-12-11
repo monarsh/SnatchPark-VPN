@@ -45,7 +45,7 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   Put no model names in code, commits or docs.
 - **Secrets:** never commit keys, passwords or a real `server.yaml`.
 
-## Current version: 0.8.8-rc.1 (pre-release; last production: 0.8.7)
+## Current version: 0.9.0-rc.1 (pre-release; last production: 0.8.7)
 
 Phase 1 is done: server, web UI, peer core, Linux peer, packages, Docker
 image, CI and release workflows. v0.2.0 adds:
@@ -57,6 +57,22 @@ image, CI and release workflows. v0.2.0 adds:
   (run from a local machine with `user@server`); `scripts/remote.sh` runs
   on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
 - **Release workflow** creates the tag from `VERSION`.
+- v0.9.0-rc.1: router port mapping and IPv6 paths.
+  - `core/portmap`: PCP -> NAT-PMP (on "unsupported version") -> UPnP IGD
+    (SSDP multicast + unicast to the gateway, SOAP AddPortMapping, lease-0
+    retry on 725, new port on 718/727). Gateways: `/proc/net/route`, then
+    x.y.z.1 of each private address. A non-public external IP is refused.
+  - `core/magicsock`: `pc6` (udp6 socket, same port, optional),
+    `socks.write` picks the family; `LocalAddrs6`; `updatePortMap` runs from
+    `maintain` (renew at lifetime/2, retry 5 min); `PortMapping()`;
+    `Options.NoPortMap`. Unmap in `Shutdown`.
+  - Server `validEndpoints` accepts global/ULA IPv6.
+  - e2e: `nat4` hard NAT + `test/e2e/pmpd`; control run without pmpd gives
+    relay. The container here has no IPv6 kernel support: the IPv6 path
+    test runs only in CI (`SPVPN_REQUIRE_IPV6=1`).
+  - Owner's real network (Tailscale netcheck): hard NAT on the PC, no IPv6,
+    no UPnP/NAT-PMP; Tailscale also relays (DERP sin). A direct path there
+    needs UPnP/NAT-PMP on the router, a UDP 41641 forward, or IPv6.
 - v0.8.8-rc.1: pre-release process (`scripts/version.sh`, `release.yml`
   `--prerelease`, Docker `latest` only for production).
 - Live test on the real server: the owner's second run did not appear in

@@ -169,7 +169,12 @@ func (s *Server) peerFromToken(r *http.Request) *peerRow {
 func validEndpoints(in []string) []string {
 	out := []string{}
 	for _, e := range in {
-		if ap, err := netip.ParseAddrPort(e); err == nil && ap.Addr().Is4() && ap.Port() != 0 {
+		ap, err := netip.ParseAddrPort(e)
+		if err != nil || ap.Port() == 0 || ap.Addr().Zone() != "" {
+			continue
+		}
+		// IPv4, or global/unique-local IPv6 (no link-local, no zone).
+		if a := ap.Addr(); a.Is4() || (a.Is6() && !a.Is4In6() && a.IsGlobalUnicast()) {
 			out = append(out, ap.String())
 		}
 		if len(out) >= 16 {

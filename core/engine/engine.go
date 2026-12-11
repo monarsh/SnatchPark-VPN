@@ -347,6 +347,7 @@ type Status struct {
 	OverlayIP  string             `json:"overlay_ip"`
 	Endpoints  []string           `json:"endpoints"`
 	RelayAddr  string             `json:"relay_addr"`
+	PortMap    string             `json:"port_map,omitempty"` // router port mapping, e.g. "upnp 198.51.100.7:41641"
 	Routes     []string           `json:"routes"`
 	SiteNAT    []proto.NATMapping `json:"site_nat"`
 	Peers      []PeerStatus       `json:"peers"`
@@ -378,6 +379,7 @@ func (e *Engine) Status() Status {
 	e.mu.Unlock()
 	s.Endpoints = e.magic.Endpoints()
 	s.RelayAddr = e.magic.RelayAddr()
+	s.PortMap = e.magic.PortMapping()
 	s.RxBytes, s.TxBytes, s.Dropped = e.wrap.rx.Load(), e.wrap.tx.Load(), e.wrap.dropped.Load()
 	s.ListenPort = e.magic.LocalPort()
 	if nm == nil {

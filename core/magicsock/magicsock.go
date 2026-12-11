@@ -6,6 +6,7 @@
 package magicsock
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/binary"
 	"errors"
@@ -22,6 +23,7 @@ import (
 	"golang.zx2c4.com/wireguard/conn"
 
 	"github.com/monarsh/snatchpark-vpn/core/disco"
+	"github.com/monarsh/snatchpark-vpn/core/portmap"
 	"github.com/monarsh/snatchpark-vpn/pkg/proto"
 )
 
@@ -37,10 +39,12 @@ const (
 	// A coordinated punch (call-me-maybe) is tried this often while there is no
 	// direct path. It must be longer than the UDP conntrack timeout of Linux NATs
 	// (30 s) so stale entries from a failed try are gone before the next one.
-	cmmInterval   = 40 * time.Second
-	maxMisses     = 2 // unanswered pings before an address is only tried in a punch
-	pingTimeout   = 8 * time.Second
-	relayRetry    = 20 * time.Second
+	cmmInterval = 40 * time.Second
+	maxMisses   = 2 // unanswered pings before an address is only tried in a punch
+	pingTimeout = 8 * time.Second
+	relayRetry  = 20 * time.Second
+	// Port mapping on the router: try again this long after a failure.
+	portmapRetry  = 5 * time.Minute
 	relayQueueLen = 256
 )
 
@@ -67,6 +71,10 @@ type Options struct {
 	// ListenPacket opens UDP sockets. Mobile platforms use it to protect the
 	// socket from the VPN. Default: net.ListenUDP.
 	ListenPacket func(network, addr string) (net.PacketConn, error)
+	// NoPortMap turns off port mapping (PCP, NAT-PMP, UPnP) on the router.
+	NoPortMap bool
+	// PortMap is the port mapping client; default: a portmap.Client.
+	PortMap *portmap.Client
 }
 
 type pingInfo struct {
@@ -104,7 +112,8 @@ type Conn struct {
 	discoPriv disco.Key
 
 	mu        sync.Mutex
-	pc        *net.UDPConn
+	pc        *net.UDPConn // IPv4 socket
+	pc6       *net.UDPConn // IPv6 socket on the same port, nil without IPv6
 	closed    chan struct{}
 	peers     map[int64]*peer
 	byDisco   map[disco.Key]*peer
@@ -118,6 +127,12 @@ type Conn struct {
 	observed    map[netip.AddrPort]time.Time
 	exclude     []netip.Prefix
 	lastEPs     string
+
+	pm      *portmap.Client
+	pmMap   *portmap.Mapping
+	pmNext  time.Time // next try or renewal
+	pmBusy  bool
+	pmError string
 
 	relay       *relayState
 	turnInfo    *proto.TURNInfo
@@ -155,6 +170,15 @@ func New(opt Options) *Conn {
 		shutdown:  make(chan struct{}),
 	}
 	c.unknownEP = &Endpoint{c: c, id: 0}
+	if !opt.NoPortMap {
+		c.pm = opt.PortMap
+		if c.pm == nil {
+			c.pm = &portmap.Client{}
+		}
+		if c.pm.Logf == nil {
+			c.pm.Logf = opt.Logf
+		}
+	}
 	go c.maintain()
 	return c
 }
@@ -186,9 +210,22 @@ func (c *Conn) Open(port uint16) ([]conn.ReceiveFunc, uint16, error) {
 	c.pc = udp
 	c.closed = make(chan struct{})
 	actual := uint16(udp.LocalAddr().(*net.UDPAddr).Port)
-	c.opt.Logf("magicsock: listening on UDP %d", actual)
+	fns := []conn.ReceiveFunc{c.receiveUDP(udp), c.receiveRelay(c.closed)}
+	// IPv6 on the same port. Many mobile networks give a public IPv6 address
+	// without NAT, so two such peers get a direct path. No IPv6: IPv4 only.
+	if pc6, err := c.opt.ListenPacket("udp6", "[::]:"+strconv.Itoa(int(actual))); err == nil {
+		if u6, ok := pc6.(*net.UDPConn); ok {
+			c.pc6 = u6
+			fns = append(fns, c.receiveUDP(u6))
+		} else {
+			pc6.Close()
+		}
+	} else {
+		c.opt.Logf("magicsock: no IPv6 socket: %v", err)
+	}
+	c.opt.Logf("magicsock: listening on UDP %d (IPv6: %v)", actual, c.pc6 != nil)
 	go c.sendSTUN()
-	return []conn.ReceiveFunc{c.receiveUDP(udp), c.receiveRelay(c.closed)}, actual, nil
+	return fns, actual, nil
 }
 
 // Close closes the UDP socket. The relay stays (it belongs to the Conn).
@@ -199,6 +236,10 @@ func (c *Conn) Close() error {
 		return nil
 	}
 	err := c.pc.Close()
+	if c.pc6 != nil {
+		c.pc6.Close()
+		c.pc6 = nil
+	}
 	close(c.closed)
 	c.pc = nil
 	return err
@@ -288,6 +329,24 @@ func (c *Conn) endpointFor(addr netip.AddrPort, relay bool) conn.Endpoint {
 		return p.ep
 	}
 	return c.unknownEP
+}
+
+// socks is a copy of the open sockets; take it under c.mu.
+type socks struct{ v4, v6 *net.UDPConn }
+
+func (c *Conn) socksLocked() socks { return socks{c.pc, c.pc6} }
+
+func (s socks) ok() bool { return s.v4 != nil }
+
+// write sends b to a on the socket of the address family of a.
+func (s socks) write(b []byte, a netip.AddrPort) {
+	if a.Addr().Is4() {
+		if s.v4 != nil {
+			_, _ = s.v4.WriteToUDPAddrPort(b, a)
+		}
+	} else if s.v6 != nil {
+		_, _ = s.v6.WriteToUDPAddrPort(b, a)
+	}
 }
 
 // ---------- peers ----------
@@ -389,13 +448,11 @@ func (c *Conn) sendToPeer(id int64, b []byte) {
 		return
 	}
 	p.lastSend = now
-	pc := c.pc
+	pc := c.socksLocked()
 	if p.directOK(now) {
 		dst := p.best
 		c.mu.Unlock()
-		if pc != nil {
-			_, _ = pc.WriteToUDPAddrPort(b, dst)
-		}
+		pc.write(b, dst)
 		return
 	}
 	needCMM := c.opt.SelfID != 0 && c.opt.SelfID < id && now.Sub(p.lastCMM) > cmmInterval
@@ -426,10 +483,8 @@ func (c *Conn) sendToPeer(id int64, b []byte) {
 		return
 	}
 	// Direct first: send to every known address of the peer.
-	if pc != nil {
-		for _, a := range cands {
-			_, _ = pc.WriteToUDPAddrPort(b, a)
-		}
+	for _, a := range cands {
+		pc.write(b, a)
 	}
 }
 
@@ -482,7 +537,7 @@ func (c *Conn) pingPeer(id int64, force bool) {
 		add(p.cfg.RelayAddr, true)
 	}
 	dk := p.cfg.DiscoKey
-	pc := c.pc
+	pc := c.socksLocked()
 	c.mu.Unlock()
 
 	for _, t := range targets {
@@ -491,8 +546,8 @@ func (c *Conn) pingPeer(id int64, force bool) {
 			if relay != nil {
 				relay.write(pkt, t.addr)
 			}
-		} else if pc != nil {
-			_, _ = pc.WriteToUDPAddrPort(pkt, t.addr)
+		} else {
+			pc.write(pkt, t.addr)
 		}
 	}
 }
@@ -514,7 +569,7 @@ func (c *Conn) handleDisco(b []byte, src netip.AddrPort, viaRelay bool) {
 	case disco.TypePing:
 		pong := disco.Seal(disco.Message{Type: disco.TypePong, TxID: m.TxID, Observed: src}, c.discoPub, c.discoPriv, sender)
 		c.mu.Lock()
-		pc, relay := c.pc, c.relay
+		pc, relay := c.socksLocked(), c.relay
 		newAddr := false
 		if !viaRelay {
 			if _, ok := p.learned[src]; !ok {
@@ -529,8 +584,8 @@ func (c *Conn) handleDisco(b []byte, src netip.AddrPort, viaRelay bool) {
 			if relay != nil {
 				relay.write(pong, src)
 			}
-		} else if pc != nil {
-			_, _ = pc.WriteToUDPAddrPort(pong, src)
+		} else {
+			pc.write(pong, src)
 		}
 		if newAddr {
 			c.pingPeer(id, true) // punch back to the address the ping came from
@@ -669,6 +724,11 @@ func (c *Conn) Endpoints() []string {
 	c.mu.Lock()
 	exclude := c.exclude
 	srflx := c.srflx
+	has6 := c.pc6 != nil
+	var mapped netip.AddrPort
+	if c.pmMap != nil && c.pmMap.Internal == port {
+		mapped = c.pmMap.External
+	}
 	var obs []netip.AddrPort
 	for a, t := range c.observed {
 		if time.Since(t) < 2*time.Minute {
@@ -683,8 +743,16 @@ func (c *Conn) Endpoints() []string {
 	for _, a := range LocalAddrs(exclude) {
 		set[netip.AddrPortFrom(a, port).String()] = true
 	}
+	if has6 {
+		for _, a := range LocalAddrs6() {
+			set[netip.AddrPortFrom(a, port).String()] = true
+		}
+	}
 	if srflx.IsValid() {
 		set[srflx.String()] = true
+	}
+	if mapped.IsValid() {
+		set[mapped.String()] = true
 	}
 	for _, a := range obs {
 		set[a.String()] = true
@@ -740,6 +808,42 @@ func LocalAddrs(exclude []netip.Prefix) []netip.Addr {
 	return out
 }
 
+// LocalAddrs6 lists the global and unique-local IPv6 addresses of interfaces
+// that are up. A global IPv6 address usually has no NAT: peers reach it
+// directly when the firewall lets the reply in.
+func LocalAddrs6() []netip.Addr {
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return nil
+	}
+	var out []netip.Addr
+	for _, ifc := range ifs {
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, err := ifc.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, a := range addrs {
+			ipn, ok := a.(*net.IPNet)
+			if !ok {
+				continue
+			}
+			ip, ok := netip.AddrFromSlice(ipn.IP)
+			if ok && usable6(ip) {
+				out = append(out, ip)
+			}
+		}
+	}
+	return out
+}
+
+// usable6 reports whether ip is an IPv6 address worth giving to peers.
+func usable6(ip netip.Addr) bool {
+	return ip.Is6() && !ip.Is4In6() && ip.IsGlobalUnicast() && !ip.IsLinkLocalUnicast()
+}
+
 func (c *Conn) endpointsMaybeChanged() {
 	eps := strings.Join(c.Endpoints(), ",") + "|" + c.RelayAddr()
 	c.mu.Lock()
@@ -771,6 +875,73 @@ func (c *Conn) Paths() []proto.PathStat {
 	return out
 }
 
+// ---------- port mapping ----------
+
+// updatePortMap makes or renews the mapping of our UDP port on the router.
+func (c *Conn) updatePortMap() {
+	port := c.LocalPort()
+	c.mu.Lock()
+	prev := c.pmMap
+	c.mu.Unlock()
+	var m *portmap.Mapping
+	var err error
+	if port != 0 {
+		if prev != nil && prev.Internal != port {
+			c.pm.Unmap(context.Background(), prev) // the socket moved to a new port
+			prev = nil
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		m, err = c.pm.Map(ctx, port, prev)
+		cancel()
+	}
+	now := time.Now()
+	c.mu.Lock()
+	c.pmBusy = false
+	select {
+	case <-c.shutdown:
+		c.mu.Unlock()
+		if m != nil {
+			c.pm.Unmap(context.Background(), m)
+		}
+		return
+	default:
+	}
+	old := c.pmMap.String()
+	c.pmMap = m
+	if m != nil {
+		renew := m.Lifetime / 2
+		if renew < time.Minute {
+			renew = time.Minute
+		}
+		c.pmNext, c.pmError = now.Add(renew), ""
+	} else {
+		c.pmNext = now.Add(portmapRetry)
+		msg := "no port"
+		if err != nil {
+			msg = err.Error()
+		}
+		if msg != c.pmError {
+			c.opt.Logf("magicsock: no port mapping on the router: %s", msg)
+		}
+		c.pmError = msg
+	}
+	c.mu.Unlock()
+	if m.String() != old {
+		if m != nil {
+			c.opt.Logf("magicsock: router port mapping %s", m)
+		}
+		c.endpointsMaybeChanged()
+	}
+}
+
+// PortMapping describes the router port mapping, for example
+// "nat-pmp 198.51.100.7:41641", or "" when there is none.
+func (c *Conn) PortMapping() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.pmMap.String()
+}
+
 // ---------- background ----------
 
 func (c *Conn) maintain() {
@@ -789,7 +960,14 @@ func (c *Conn) maintain() {
 				ids = append(ids, id)
 			}
 			retryRelay := c.relay == nil && c.turnInfo != nil && time.Since(c.turnTried) > relayRetry
+			doMap := c.pm != nil && c.pc != nil && !c.pmBusy && !time.Now().Before(c.pmNext)
+			if doMap {
+				c.pmBusy = true
+			}
 			c.mu.Unlock()
+			if doMap {
+				go c.updatePortMap()
+			}
 			for _, id := range ids {
 				c.pingPeer(id, false)
 			}
@@ -811,7 +989,12 @@ func (c *Conn) Shutdown() {
 		c.mu.Lock()
 		r := c.relay
 		c.relay = nil
+		m := c.pmMap
+		c.pmMap = nil
 		c.mu.Unlock()
+		if m != nil {
+			c.pm.Unmap(context.Background(), m)
+		}
 		if r != nil {
 			r.close()
 		}

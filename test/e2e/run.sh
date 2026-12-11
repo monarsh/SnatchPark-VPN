@@ -6,15 +6,18 @@
 #   control,      |             |             | UDP blocked   |             |
 #   STUN, TURN    p1 (admin)    p2 (field)    p3 (relay only) hA 10.1.1.1   hB 10.1.1.1
 #
+#   nat4 .14: hard NAT (new port per destination) with NAT-PMP -> p4
+#
 # System A and System B both use 10.0.0.0/8 and the same host address.
-# Checks: NAT traversal (p1<->p2 direct), relay (p1<->p3), both sites reachable
+# Checks: NAT traversal (p1<->p2 direct), relay (p1<->p3), port mapping
+# (p1<->p4 direct through a hard NAT, via NAT-PMP), both sites reachable
 # from admins and field peers, A and B isolated, deny by default.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 W=/tmp/spvpn-e2e
 BIN=${BIN:-$W/bin}
-NS="inet srv nat1 nat2 nat3 p1 p2 p3 rA rB hA hB"
+NS="inet srv nat1 nat2 nat3 nat4 p1 p2 p3 p4 rA rB hA hB"
 PASS=0
 FAIL=0
 
@@ -36,6 +39,7 @@ rm -rf "$W"; mkdir -p "$W" "$BIN"
 if [ ! -x "$BIN/spvpn" ]; then
   (cd "$ROOT" && go build -o "$BIN/spvpn" ./clients/linux/cmd/spvpn && go build -o "$BIN/spvpn-server" ./server/cmd/spvpn-server)
 fi
+[ -x "$BIN/pmpd" ] || (cd "$ROOT" && go build -o "$BIN/pmpd" ./test/e2e/pmpd)
 
 for n in $NS; do ip netns add "$n"; x "$n" ip link set lo up; done
 x inet ip link add br0 type bridge
@@ -57,7 +61,7 @@ lan() {
 }
 
 wan srv 203.0.113.1
-for i in 1 2 3; do
+for i in 1 2 3 4; do
   wan "nat$i" "203.0.113.1$i"
   lan "nat$i" "p$i" "192.168.$i.1" "192.168.$i.2" 24
   x "p$i" ip route add default via "192.168.$i.1"
@@ -92,6 +96,18 @@ table ip f {
   }
 }
 EOF
+# nat4 is a hard NAT: a new random port for each destination, so a hole
+# punch cannot work. Its NAT-PMP service (pmpd) forwards the port p4 asks for.
+x nat4 nft flush ruleset
+x nat4 nft -f - <<'EOF'
+table ip nat {
+  chain post {
+    type nat hook postrouting priority 100;
+    oifname "wan" masquerade random
+  }
+}
+EOF
+x nat4 "$BIN/pmpd" -listen 192.168.4.1:5351 -ext 203.0.113.14 > "$W/pmpd.log" 2>&1 &
 wan rA 203.0.113.21
 wan rB 203.0.113.22
 
@@ -133,6 +149,7 @@ enroll() { # ns key
 enroll p1 "$KEY"
 enroll p2 "$FIELD"
 enroll p3 "$KEY"
+enroll p4 "$KEY"
 enroll rA "$KEY"
 enroll rB "$KEY"
 
@@ -146,6 +163,7 @@ G=$(API group admins p1)
 API rule "group:$G,tag:field" "site:$SA,site:$SB" >/dev/null
 API rule "peer:p2" "peer:p1" >/dev/null
 API rule "peer:p3" "peer:p1" >/dev/null
+API rule "peer:p4" "peer:p1" >/dev/null
 API operator-check >/dev/null && ok "operator cannot read users" || bad "operator role"
 
 addr() { python3 -c "import ipaddress,sys;n=ipaddress.ip_network(sys.argv[1]);print(n.network_address+int(ipaddress.ip_address('10.1.1.1'))-int(ipaddress.ip_address('10.0.0.0')))" "$1"; }
@@ -183,6 +201,18 @@ for _ in $(seq 30); do [ "$(path p1 p2)" = direct ] && break; sleep 1; done
 [ "$(path p1 p3)" = relay ] && ok "p1 -> p3 through the TURN relay" || bad "p1 -> p3 path is $(path p1 p3)"
 [ "$(path p1 ra)" = direct ] && ok "p1 -> router A direct" || bad "p1 -> ra path is $(path p1 ra)"
 
+# Port mapping: p4 is behind a hard NAT; NAT-PMP on its router gives it a
+# fixed public port, and p1 reaches p4 directly on that port.
+pmap() { x p4 "$BIN/spvpn" status --json --socket "$W/p4/sock" | python3 -c "import json,sys;print(json.load(sys.stdin).get('port_map',''))"; }
+paddr() { x "$1" "$BIN/spvpn" status --json --socket "$W/$1/sock" | python3 -c "import json,sys;s=json.load(sys.stdin);print(next((p.get('addr','') for p in s['peers'] if p['name']==sys.argv[1]),''))" "$2"; }
+for _ in $(seq 30); do [ "$(pmap)" = "nat-pmp 203.0.113.14:41641" ] && break; sleep 1; done
+[ "$(pmap)" = "nat-pmp 203.0.113.14:41641" ] && ok "p4 got a NAT-PMP port mapping on its router" || bad "p4 port map is '$(pmap)'"
+x p4 ping -c 2 -W 3 "$P1" >/dev/null || true
+for _ in $(seq 30); do [ "$(path p1 p4)" = direct ] && break; sleep 1; done
+[ "$(path p1 p4)" = direct ] && [ "$(paddr p1 p4)" = 203.0.113.14:41641 ] \
+  && ok "p1 -> p4 direct through a hard NAT, on the mapped port" \
+  || bad "p1 -> p4 path is $(path p1 p4) via $(paddr p1 p4)"
+
 # Optional: web UI screenshots with this live data (docs/manual.md).
 if [ -n "${SPVPN_SHOTS:-}" ]; then
   mkdir -p "$SPVPN_SHOTS"
@@ -192,6 +222,6 @@ fi
 echo
 echo "Result: $PASS passed, $FAIL failed"
 if [ "$FAIL" -gt 0 ]; then
-  for f in server p1 p2 p3 rA rB; do echo "--- $f log"; tail -n 25 "$W/$f/log" 2>/dev/null || tail -n 25 "$W/$f.log"; done
+  for f in server pmpd p1 p2 p3 p4 rA rB; do echo "--- $f log"; tail -n 25 "$W/$f/log" 2>/dev/null || tail -n 25 "$W/$f.log"; done
   exit 1
 fi

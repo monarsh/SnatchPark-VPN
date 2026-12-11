@@ -1,7 +1,7 @@
 name: spvpn
 description: SnatchPark VPN peer app. Theme and style follow the web UI.
 publish_to: none
-version: 0.8.8-rc.1
+version: 0.9.0-rc.1
 
 environment:
   sdk: ^3.13.0

@@ -618,11 +618,43 @@ Path values:
 | Path | Means | What to do |
 |---|---|---|
 | direct | Best path, peer to peer | Nothing |
-| relay | Through the TURN relay on the server | Works, but slower. Open UDP 41641 on the peer's router if you can |
+| relay | Through the TURN relay on the server | Works, but slower. See "Get a direct path" below |
 | none / offline | No path | See "Problems" below |
 
 The first connection can take up to 6 seconds while the peers try a direct
 path.
+
+Each peer gives the server these addresses (its "endpoints"):
+
+| Endpoint | From | Helps when |
+|---|---|---|
+| LAN IPv4 | The network interfaces | Both peers are on one LAN |
+| Public IPv4 (STUN) | The server's STUN reply | The NAT keeps one port for all destinations |
+| Port mapping | The router (PCP, NAT-PMP or UPnP) | The NAT is "hard": a new port for each destination |
+| IPv6 | The network interfaces (global and unique-local) | Both peers have IPv6. IPv6 has no NAT |
+
+### Get a direct path
+
+A relay path works, but it adds latency. Two "hard" NATs (a new public port
+for each destination) cannot punch a hole. Mobile networks and CGNAT are
+often hard. The fix is on one side: give one peer a fixed public port.
+
+1. **Port mapping (automatic):** turn on UPnP or NAT-PMP in the router of
+   one peer. The peer asks for a mapping of its UDP port by itself. `spvpn
+   status` shows the line `Port map:`, for example
+   `Port map:   upnp 180.74.36.146:41641`.
+2. **Port forward (by hand):** forward UDP 41641 on the router to the peer.
+3. **IPv6:** turn on IPv6 at the router or ask the ISP for it. Two peers
+   with IPv6 reach each other directly.
+
+A port mapping does not help when the router itself is behind the ISP's
+CGNAT: its WAN address is then private or in `100.64.0.0/10`. The peer
+detects this and does not use the mapping (log: "the router is behind
+another NAT").
+
+Check the NAT of a peer with Tailscale's `tailscale netcheck`, if it is
+installed: `MappingVariesByDestIP: true` means a hard NAT, and `PortMapping:`
+lists UPnP, NAT-PMP or PCP when the router offers them.
 
 How peers choose the path:
 
@@ -826,6 +858,7 @@ device key.
 | UDP 3478 | Server | STUN and TURN |
 | UDP 49160–49360 | Server | TURN relay |
 | UDP 41641 | Peer | WireGuard and NAT traversal. Optional on the peer's router |
+| UDP 5351, 1900 (LAN only) | Peer to its router | Port mapping: PCP and NAT-PMP (5351), UPnP discovery (1900) |
 | TCP 127.0.0.1:41112 | Windows peer | Local API for the app |
 
 ---
@@ -837,7 +870,7 @@ device key.
 | `login` fails | Server URL and port, HTTPS certificate, key not expired or revoked, one-use key not used |
 | Peer waits for approval | Approve it on **Peers** |
 | Peers online, but ping fails | Add an access rule. The default is deny |
-| Path is always relay | Both peers are behind strict NAT. Open UDP 41641 on one side |
+| Path is always relay | Both peers are behind hard NAT. Turn on UPnP or NAT-PMP, forward UDP 41641, or use IPv6 on one side. See "Get a direct path" in section 8 |
 | Peer loses internet when the VPN is on | Its ISP gateway or DNS is inside `overlay_cidr` (CGNAT, `100.64.0.0/10`). See "Choose the overlay range" in section 1 |
 | Path is none | Server UDP 3478 and 49160–49360 are open; `turn_public_ip` is the public IP |
 | Windows: "service is not running" | Start "SnatchPark VPN" in Services (`services.msc`), or reinstall the MSI |

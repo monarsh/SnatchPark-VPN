@@ -353,6 +353,7 @@ func printStatus(asJSON bool) error {
 	}
 	fmt.Printf("Endpoints:  %s\n", strings.Join(s.Endpoints, " "))
 	fmt.Printf("Relay:      %s\n", orDash(s.RelayAddr))
+	fmt.Printf("Port map:   %s\n", orDash(s.PortMap))
 	fmt.Printf("Routes:     %s\n", orDash(strings.Join(s.Routes, " ")))
 	fmt.Printf("Traffic:    rx %d B, tx %d B\n\n", s.RxBytes, s.TxBytes)
 	tw := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)

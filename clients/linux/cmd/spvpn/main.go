@@ -377,6 +377,7 @@ func status(socketPath string, asJSON bool) error {
 	}
 	fmt.Printf("Endpoints:  %s\n", strings.Join(s.Endpoints, " "))
 	fmt.Printf("Relay:      %s\n", orDash(s.RelayAddr))
+	fmt.Printf("Port map:   %s\n", orDash(s.PortMap))
 	fmt.Printf("Routes:     %s\n", orDash(strings.Join(s.Routes, " ")))
 	for _, m := range s.SiteNAT {
 		fmt.Printf("Site NAT:   %s <-> %s\n", m.Mapped, m.Real)

@@ -18,6 +18,38 @@ tests, commit and push to `main`. The `VERSION` change on `main` starts
 pre-release) or `vX.Y.Z` (the latest release), builds the files and publishes
 the release with this section as its notes.
 
+## v0.9.0-rc.1 — 2026-12-11
+
+Pre-release.
+
+### New
+- **Router port mapping:** each peer asks its router to forward its UDP port,
+  with PCP, NAT-PMP or UPnP IGD (new package `core/portmap`). The mapped
+  public address becomes an endpoint. Peers behind a "hard" NAT (a new port
+  for each destination) now get a direct path when one router offers port
+  mapping. The peer renews the mapping at half its lifetime and removes it
+  when it stops. A mapping with a private or CGNAT WAN address is not used
+  (the router is behind another NAT).
+- **IPv6 paths:** each peer opens an IPv6 UDP socket on the same port and
+  gives its global and unique-local IPv6 addresses to the server. Two peers
+  with IPv6 get a direct path without NAT. The server accepts IPv6
+  endpoints (no link-local).
+- `spvpn status` shows the line `Port map:`; the status JSON has
+  `port_map`.
+- Manual, section 8: table of endpoint types and "Get a direct path".
+
+### Tests
+- e2e: new peer `p4` behind a hard NAT (`masquerade random`) whose router
+  runs a NAT-PMP test service (`test/e2e/pmpd`). Checks: p4 gets the
+  mapping, and p1 -> p4 is direct on the mapped port (19 checks). Without
+  NAT-PMP the same pair uses the relay.
+- Unit tests: PCP, NAT-PMP fallback, UPnP (lease-0 retry, port conflict),
+  refusal of a double-NAT mapping, a direct path over IPv6 (required in CI),
+  server endpoint validation.
+
+### Fixes
+- iOS and macOS file names on a pre-release now carry `-rc.N`.
+
 ## v0.8.8-rc.1 — 2026-12-10
 
 Pre-release.

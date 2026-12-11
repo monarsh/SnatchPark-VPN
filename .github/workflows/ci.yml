@@ -23,6 +23,8 @@ jobs:
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
       - run: go vet ./...
       - run: go test -race ./...
+        env:
+          SPVPN_REQUIRE_IPV6: "1" # GitHub runners have IPv6 on loopback
       - name: App brand files match the web UI logo
         run: |
           cmp server/web/img/snatchpark-logo.png apps/spvpn/assets/brand/snatchpark-logo.png
@@ -233,11 +235,12 @@ jobs:
         env:
           XCODE_XCCONFIG_FILE: ${{ github.workspace }}/packaging/apple/unsigned.xcconfig
         run: |
-          V=$(../../scripts/version.sh num)
+          V=$(../../scripts/version.sh full)
+          NUM=$(../../scripts/version.sh num)
           CODE=$(../../scripts/version.sh code)
           flutter pub get
-          flutter build ios --release --no-codesign --build-name "$V" --build-number "$CODE"
-          flutter build macos --release --build-name "$V" --build-number "$CODE"
+          flutter build ios --release --no-codesign --build-name "$NUM" --build-number "$CODE"
+          flutter build macos --release --build-name "$NUM" --build-number "$CODE"
           mkdir -p ../../dist /tmp/ipa/Payload
           IOSAPP=build/ios/iphoneos/Runner.app
           MACAPP="build/macos/Build/Products/Release/SnatchPark VPN.app"
