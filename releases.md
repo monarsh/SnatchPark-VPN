@@ -18,12 +18,22 @@ tests, commit and push to `main`. The `VERSION` change on `main` starts
 pre-release) or `vX.Y.Z` (the latest release), builds the files and publishes
 the release with this section as its notes.
 
+## v0.9.0-rc.3 — 2026-12-11
+
+Pre-release. v0.9.0-rc.1 and v0.9.0-rc.2 were not published: their CI failed.
+This pre-release contains both (see their sections below).
+
+### Fixes
+- **A ping over IPv6 crashed the peer** (`As4 called on IPv6 address` in
+  `disco.Seal`). A pong now carries an IPv6 observed address as 16 bytes +
+  port; IPv4 stays 4 bytes + port, as in older versions. The IPv6 path test
+  in CI found this.
+
 ## v0.9.0-rc.2 — 2026-12-11
 
 Pre-release.
 
-v0.9.0-rc.1 was not published: its CI failed (see Fixes). This pre-release
-contains all of v0.9.0-rc.1.
+Not published (CI failed: the IPv6 ping crash fixed in v0.9.0-rc.3).
 
 ### New
 - **`spvpn netcheck`** (Linux, OpenWrt, Windows), like `tailscale netcheck`:

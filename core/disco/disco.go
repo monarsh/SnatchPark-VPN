@@ -73,15 +73,24 @@ func IsDisco(b []byte) bool {
 
 // Seal encodes and encrypts m from sender (priv/pub) to receiver.
 func Seal(m Message, senderPub, senderPriv, receiver Key) []byte {
-	payload := make([]byte, 0, 1+12+32+6)
+	payload := make([]byte, 0, 1+12+32+18)
 	payload = append(payload, m.Type)
 	payload = append(payload, m.TxID[:]...)
 	switch m.Type {
 	case TypePing:
 		payload = append(payload, m.NodeKey[:]...)
 	case TypePong:
-		a := m.Observed.Addr().As4()
-		payload = append(payload, a[:]...)
+		// IPv4: 4 address bytes + port (6 bytes, as in older versions).
+		// IPv6: 16 address bytes + port (18 bytes). Older peers have no IPv6
+		// socket, so they never get an IPv6 pong.
+		ip := m.Observed.Addr().Unmap()
+		if ip.Is4() {
+			a := ip.As4()
+			payload = append(payload, a[:]...)
+		} else {
+			a := ip.As16()
+			payload = append(payload, a[:]...)
+		}
 		payload = append(payload, byte(m.Observed.Port()>>8), byte(m.Observed.Port()))
 	}
 	var nonce [24]byte
@@ -123,7 +132,11 @@ func Open(b []byte, sender, priv Key) (Message, error) {
 		if len(rest) < 6 {
 			return m, errors.New("disco: short pong")
 		}
-		m.Observed = netip.AddrPortFrom(netip.AddrFrom4([4]byte(rest[:4])), uint16(rest[4])<<8|uint16(rest[5]))
+		if len(rest) >= 18 {
+			m.Observed = netip.AddrPortFrom(netip.AddrFrom16([16]byte(rest[:16])), uint16(rest[16])<<8|uint16(rest[17]))
+		} else {
+			m.Observed = netip.AddrPortFrom(netip.AddrFrom4([4]byte(rest[:4])), uint16(rest[4])<<8|uint16(rest[5]))
+		}
 	default:
 		return m, errors.New("disco: unknown type")
 	}

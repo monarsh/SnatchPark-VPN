@@ -31,6 +31,19 @@ func TestSealOpen(t *testing.T) {
 	}
 }
 
+// A pong carries an IPv4 or an IPv6 observed address.
+func TestPongObservedIPv4AndIPv6(t *testing.T) {
+	aPub, aPriv := NewKeyPair()
+	bPub, bPriv := NewKeyPair()
+	for _, s := range []string{"203.0.113.7:41641", "[2001:db8::7]:41641", "[::1]:9"} {
+		m := Message{Type: TypePong, TxID: [12]byte{9}, Observed: netip.MustParseAddrPort(s)}
+		got, err := Open(Seal(m, aPub, aPriv, bPub), aPub, bPriv)
+		if err != nil || got.Observed != m.Observed {
+			t.Fatalf("%s: got %v %v", s, got.Observed, err)
+		}
+	}
+}
+
 func TestWireGuardNotDisco(t *testing.T) {
 	wg := make([]byte, 148)
 	wg[0] = 1

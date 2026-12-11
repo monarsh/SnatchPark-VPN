@@ -45,7 +45,7 @@ Read this first in a new session. Then read `README.md` and `releases.md`.
   Put no model names in code, commits or docs.
 - **Secrets:** never commit keys, passwords or a real `server.yaml`.
 
-## Current version: 0.9.0-rc.2 (pre-release; last production: 0.8.7)
+## Current version: 0.9.0-rc.3 (pre-release; last production: 0.8.7)
 
 Phase 1 is done: server, web UI, peer core, Linux peer, packages, Docker
 image, CI and release workflows. v0.2.0 adds:
@@ -57,6 +57,9 @@ image, CI and release workflows. v0.2.0 adds:
   (run from a local machine with `user@server`); `scripts/remote.sh` runs
   on the server with sudo; `scripts/lib.sh` has shared ssh helpers.
 - **Release workflow** creates the tag from `VERSION`.
+- v0.9.0-rc.3: disco pong carries IPv6 observed addresses (16 bytes + port;
+  IPv4 keeps 4 + port). rc.2 CI showed a panic in `disco.Seal` on an IPv6
+  ping. rc.1 and rc.2 were never published (no tags).
 - v0.9.0-rc.2: `spvpn netcheck` (`core/netcheck`: STUN over udp4 and udp6
   to the server STUN + `netcheck.PublicSTUN`; MappingVariesByDestIP needs two
   server IPs; `portmap.Probe`; `Report.Text()` in the tailscale layout).
